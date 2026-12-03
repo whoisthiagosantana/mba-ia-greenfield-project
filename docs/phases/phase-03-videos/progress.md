@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/15 completed
+**SIs:** 6/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -50,7 +50,10 @@
   - Cada tentativa de insert é uma instrução própria (nova transação), por isso não usa SAVEPOINT
 
 ### SI-03.6 — Endpoint POST /videos/uploads
-- **Status:** pending
+- **Status:** completed
+- **Tests:** e2e 57/57 (videos-upload-start: 5 cenários), jest src/videos 22/22, tsc 0
+- **Observations:**
+  - Helpers e2e compartilhados em nestjs-project/test/support/e2e-app.ts
 
 ### SI-03.7 — Endpoints de URLs das partes e de status do upload
 - **Status:** pending

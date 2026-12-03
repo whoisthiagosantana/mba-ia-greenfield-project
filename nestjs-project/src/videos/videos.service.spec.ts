@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
+import appConfig from '../config/app.config';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { PUBLIC_ID_MAX_ATTEMPTS } from './videos.constants';
@@ -48,9 +49,16 @@ describe('VideosService', () => {
         { provide: getRepositoryToken(Video), useValue: videos },
         { provide: ChannelsService, useValue: channels },
         { provide: StorageService, useValue: storage },
+        { provide: appConfig.KEY, useValue: { url: 'http://app.test' } },
       ],
     }).compile();
     service = module.get(VideosService);
+  });
+
+  describe('buildVideoUrl', () => {
+    it('should point to the video under the application URL', () => {
+      expect(service.buildVideoUrl('abc')).toBe('http://app.test/videos/abc');
+    });
   });
 
   describe('createUpload', () => {

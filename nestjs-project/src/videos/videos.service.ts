@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { parse } from 'node:path';
 import { Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors';
+import appConfig from '../config/app.config';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id';
@@ -21,7 +23,14 @@ export class VideosService {
     @InjectRepository(Video) private readonly videos: Repository<Video>,
     private readonly channelsService: ChannelsService,
     private readonly storage: StorageService,
+    @Inject(appConfig.KEY)
+    private readonly app: ConfigType<typeof appConfig>,
   ) {}
+
+  /** Public, shareable address of a video. */
+  buildVideoUrl(publicId: string): string {
+    return `${this.app.url}/videos/${publicId}`;
+  }
 
   /** Pre-registers the video as a draft and opens the multipart upload for it. */
   async createUpload(userId: string, input: CreateUploadInput): Promise<Video> {
