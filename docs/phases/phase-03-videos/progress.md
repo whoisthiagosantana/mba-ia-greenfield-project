@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/15 completed
+**SIs:** 5/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -43,7 +43,11 @@
   - migration:run, migration:revert (remove tabela e tipo enum) e migration:run executados no banco de desenvolvimento
 
 ### SI-03.5 — Implementar o pré-cadastro do vídeo em rascunho
-- **Status:** pending
+- **Status:** completed
+- **Tests:** jest src/videos src/channels 43/43, test:e2e 52/52, tsc 0
+- **Observations:**
+  - isPgUniqueViolationOnColumn movida para src/common/database/pg-errors.ts, usada por ChannelsService e VideosService
+  - Cada tentativa de insert é uma instrução própria (nova transação), por isso não usa SAVEPOINT
 
 ### SI-03.6 — Endpoint POST /videos/uploads
 - **Status:** pending
