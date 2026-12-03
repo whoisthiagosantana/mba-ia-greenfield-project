@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/15 completed
+**SIs:** 7/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -56,7 +56,10 @@
   - Helpers e2e compartilhados em nestjs-project/test/support/e2e-app.ts
 
 ### SI-03.7 — Endpoints de URLs das partes e de status do upload
-- **Status:** pending
+- **Status:** completed
+- **Tests:** e2e 63/63 (videos-upload-parts: 6 cenários), jest src/videos src/storage 43/43, tsc 0
+- **Observations:**
+  - StorageService passou a expor uploadUrlTtlSeconds
 
 ### SI-03.8 — Fila de processamento e conclusão do upload
 - **Status:** pending

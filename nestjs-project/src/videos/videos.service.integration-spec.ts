@@ -5,6 +5,7 @@ import { ChannelsService } from '../channels/channels.service';
 import { StorageService } from '../storage/storage.service';
 import { cleanAllTables } from '../test/create-test-data-source';
 import { createVideosTestModule } from '../test/create-videos-test-module';
+import { putPart } from '../test/create-storage-test-module';
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from './entities/video.entity';
 import { VideosService } from './videos.service';
@@ -82,6 +83,26 @@ describe('VideosService (integration)', () => {
       expect(await storage.listParts(key, uploadId)).toBeNull();
       expect(await videos.count()).toBe(0);
       open.mockRestore();
+    });
+  });
+
+  describe('upload parts', () => {
+    it('should list a part sent to its signed URL', async () => {
+      const { user } = await createOwner();
+      const video = await service.createUpload(user.id, input);
+
+      const { parts } = await service.createPartUrls(
+        user.id,
+        video.public_id,
+        [1],
+      );
+      await putPart(parts[0].url, Buffer.alloc(input.sizeBytes, 1));
+      const status = await service.getUploadStatus(user.id, video.public_id);
+
+      expect(status.uploadedParts).toEqual([
+        { partNumber: 1, sizeBytes: input.sizeBytes },
+      ]);
+      await storage.abortMultipartUpload(video.storage_key, video.upload_id);
     });
   });
 });

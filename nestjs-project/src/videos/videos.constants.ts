@@ -8,3 +8,13 @@ export const VIDEO_CONTENT_TYPE_PATTERN = /^video\//;
 export const PUBLIC_ID_BYTES = 8;
 export const PUBLIC_ID_COLUMN = 'public_id';
 export const PUBLIC_ID_MAX_ATTEMPTS = 5;
+
+/** Values stored in `videos.processing_error`. */
+export const PROCESSING_ERRORS = {
+  INVALID_MEDIA: 'INVALID_MEDIA',
+  PROCESSING_FAILED: 'PROCESSING_FAILED',
+  UPLOAD_SIZE_MISMATCH: 'UPLOAD_SIZE_MISMATCH',
+} as const;
+
+export type ProcessingError =
+  (typeof PROCESSING_ERRORS)[keyof typeof PROCESSING_ERRORS];

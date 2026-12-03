@@ -10,10 +10,21 @@ import appConfig from '../config/app.config';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id';
+import { countParts, describeParts } from './upload-layout';
 import { originalObjectKey } from './video-keys';
 import { PUBLIC_ID_COLUMN, PUBLIC_ID_MAX_ATTEMPTS } from './videos.constants';
-import { ChannelNotFoundException } from './videos.exceptions';
-import type { CreateUploadInput } from './videos.types';
+import {
+  ChannelNotFoundException,
+  InvalidPartNumberException,
+  InvalidUploadStateException,
+  VideoNotFoundException,
+} from './videos.exceptions';
+import type {
+  CreateUploadInput,
+  PartUrls,
+  UploadedPartSummary,
+  UploadStatus,
+} from './videos.types';
 
 type DraftData = Omit<Partial<Video>, 'public_id' | 'channel'>;
 
@@ -61,6 +72,89 @@ export class VideosService {
       await this.storage.abortMultipartUpload(storageKey, uploadId);
       throw err;
     }
+  }
+
+  /** Signs one upload URL per part, while the draft still accepts parts. */
+  async createPartUrls(
+    userId: string,
+    publicId: string,
+    partNumbers: number[],
+  ): Promise<PartUrls> {
+    const video = await this.findOwnedVideo(userId, publicId);
+    if (video.status !== VideoStatus.DRAFT) {
+      throw new InvalidUploadStateException();
+    }
+    const partCount = countParts(video.size_bytes);
+    if (partNumbers.some((partNumber) => partNumber > partCount)) {
+      throw new InvalidPartNumberException();
+    }
+    const open = await this.storage.listParts(
+      video.storage_key,
+      video.upload_id,
+    );
+    if (open === null) throw new InvalidUploadStateException();
+
+    const parts = await Promise.all(
+      partNumbers.map(async (partNumber) => ({
+        partNumber,
+        url: await this.storage.getPartUploadUrl(
+          video.storage_key,
+          video.upload_id,
+          partNumber,
+        ),
+      })),
+    );
+    return { parts, expiresInSeconds: this.storage.uploadUrlTtlSeconds };
+  }
+
+  /** Where the upload stands, so that an interrupted one can be resumed. */
+  async getUploadStatus(
+    userId: string,
+    publicId: string,
+  ): Promise<UploadStatus> {
+    const video = await this.findOwnedVideo(userId, publicId);
+    return {
+      video,
+      partCount: countParts(video.size_bytes),
+      uploadedParts:
+        video.status === VideoStatus.DRAFT
+          ? await this.findUploadedParts(video)
+          : [],
+    };
+  }
+
+  /** Someone else's video is reported exactly like a missing one. */
+  private async findOwnedVideo(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const channel = await this.channelsService.findByUserId(userId);
+    const video = channel
+      ? await this.videos.findOneBy({
+          public_id: publicId,
+          channel_id: channel.id,
+        })
+      : null;
+    if (!video) throw new VideoNotFoundException();
+    return video;
+  }
+
+  private async findUploadedParts(
+    video: Video,
+  ): Promise<UploadedPartSummary[]> {
+    const parts = await this.storage.listParts(
+      video.storage_key,
+      video.upload_id,
+    );
+    if (parts !== null) {
+      return parts.map(({ partNumber, sizeBytes }) => ({
+        partNumber,
+        sizeBytes,
+      }));
+    }
+    // The multipart upload is gone: either it was completed or nothing is left.
+    const object = await this.storage.headObject(video.storage_key);
+    return object ? describeParts(object.sizeBytes) : [];
   }
 
   /** Each attempt is its own statement, so a collision does not poison the next. */

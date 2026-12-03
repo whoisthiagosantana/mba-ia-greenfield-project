@@ -58,6 +58,10 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigType<typeof storageConfig>,
   ) {}
 
+  get uploadUrlTtlSeconds(): number {
+    return this.config.uploadUrlTtlSeconds;
+  }
+
   async onModuleInit(): Promise<void> {
     await this.ensureBucket();
   }

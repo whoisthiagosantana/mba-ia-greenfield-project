@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -12,8 +20,14 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CreateUploadResponseDto } from './dto/create-upload-response.dto';
 import { CreateUploadDto } from './dto/create-upload.dto';
+import { PartUrlsResponseDto } from './dto/part-urls-response.dto';
+import { RequestPartUrlsDto } from './dto/request-part-urls.dto';
+import { UploadStatusResponseDto } from './dto/upload-status-response.dto';
 import { countParts } from './upload-layout';
-import { UPLOAD_PART_SIZE_BYTES } from './videos.constants';
+import {
+  UPLOAD_PART_SIZE_BYTES,
+  type ProcessingError,
+} from './videos.constants';
 import { VideosService } from './videos.service';
 
 @ApiTags('videos')
@@ -62,6 +76,91 @@ export class VideosController {
       title: video.title,
       partSize: UPLOAD_PART_SIZE_BYTES,
       partCount: countParts(video.size_bytes),
+    };
+  }
+
+  @SkipThrottle()
+  @Post(':publicId/upload/parts')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Sign upload URLs for parts',
+    description:
+      'Returns presigned URLs that accept a PUT of each requested part straight into object storage.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Signed URLs',
+    type: PartUrlsResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed or part number above the part count',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found in the channel of the user',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The upload no longer accepts parts',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async createPartUrls(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() dto: RequestPartUrlsDto,
+  ): Promise<PartUrlsResponseDto> {
+    return this.videosService.createPartUrls(
+      user.sub,
+      publicId,
+      dto.partNumbers,
+    );
+  }
+
+  @SkipThrottle()
+  @Get(':publicId/upload')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Get the upload status',
+    description:
+      'Returns the processing status of the video and, while in draft, the parts already in storage.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Upload status',
+    type: UploadStatusResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found in the channel of the user',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async getUploadStatus(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<UploadStatusResponseDto> {
+    const { video, partCount, uploadedParts } =
+      await this.videosService.getUploadStatus(user.sub, publicId);
+    return {
+      publicId: video.public_id,
+      status: video.status,
+      partSize: UPLOAD_PART_SIZE_BYTES,
+      partCount,
+      uploadedParts,
+      processingError: video.processing_error as ProcessingError | null,
     };
   }
 }

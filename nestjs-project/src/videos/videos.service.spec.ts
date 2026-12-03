@@ -6,7 +6,12 @@ import appConfig from '../config/app.config';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { PUBLIC_ID_MAX_ATTEMPTS } from './videos.constants';
-import { ChannelNotFoundException } from './videos.exceptions';
+import {
+  ChannelNotFoundException,
+  InvalidPartNumberException,
+  InvalidUploadStateException,
+  VideoNotFoundException,
+} from './videos.exceptions';
 import { VideosService } from './videos.service';
 
 function publicIdCollision(): QueryFailedError {
@@ -25,11 +30,16 @@ describe('VideosService', () => {
   const videos = {
     create: jest.fn((data: Partial<Video>) => data),
     insert: jest.fn(),
+    findOneBy: jest.fn(),
   };
   const channels = { findByUserId: jest.fn() };
   const storage = {
     createMultipartUpload: jest.fn(),
     abortMultipartUpload: jest.fn(),
+    listParts: jest.fn(),
+    headObject: jest.fn(),
+    getPartUploadUrl: jest.fn(),
+    uploadUrlTtlSeconds: 3600,
   };
 
   const input = {
@@ -126,6 +136,104 @@ describe('VideosService', () => {
       );
       expect(videos.insert).toHaveBeenCalledTimes(1);
       expect(storage.abortMultipartUpload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('upload parts and status', () => {
+    const owned = {
+      public_id: 'abc',
+      status: VideoStatus.DRAFT,
+      size_bytes: 70000000,
+      storage_key: 'videos/id/original',
+      upload_id: 'upload-id',
+    };
+
+    beforeEach(() => {
+      videos.findOneBy.mockResolvedValue({ ...owned });
+      storage.listParts.mockResolvedValue([]);
+      storage.getPartUploadUrl.mockResolvedValue('http://signed');
+    });
+
+    it('should look the video up inside the channel of the user only', async () => {
+      videos.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.getUploadStatus('user-id', 'abc'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      expect(videos.findOneBy).toHaveBeenCalledWith({
+        public_id: 'abc',
+        channel_id: 'channel-id',
+      });
+    });
+
+    it('should report a user without a channel as video not found', async () => {
+      channels.findByUserId.mockResolvedValue(null);
+
+      await expect(
+        service.createPartUrls('user-id', 'abc', [1]),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it('should sign one URL per requested part', async () => {
+      const result = await service.createPartUrls('user-id', 'abc', [1, 2]);
+
+      expect(result).toEqual({
+        parts: [
+          { partNumber: 1, url: 'http://signed' },
+          { partNumber: 2, url: 'http://signed' },
+        ],
+        expiresInSeconds: 3600,
+      });
+    });
+
+    it('should refuse a part above the part count', async () => {
+      await expect(
+        service.createPartUrls('user-id', 'abc', [1, 3]),
+      ).rejects.toBeInstanceOf(InvalidPartNumberException);
+      expect(storage.getPartUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it.each([VideoStatus.PROCESSING, VideoStatus.READY, VideoStatus.FAILED])(
+      'should refuse URLs and list no parts when %s',
+      async (status) => {
+        videos.findOneBy.mockResolvedValue({ ...owned, status });
+
+        await expect(
+          service.createPartUrls('user-id', 'abc', [1]),
+        ).rejects.toBeInstanceOf(InvalidUploadStateException);
+        const result = await service.getUploadStatus('user-id', 'abc');
+        expect(result.uploadedParts).toEqual([]);
+        expect(storage.listParts).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should refuse URLs when the multipart upload is gone', async () => {
+      storage.listParts.mockResolvedValue(null);
+
+      await expect(
+        service.createPartUrls('user-id', 'abc', [1]),
+      ).rejects.toBeInstanceOf(InvalidUploadStateException);
+    });
+
+    it('should derive every part from the object of a finalized upload', async () => {
+      storage.listParts.mockResolvedValue(null);
+      storage.headObject.mockResolvedValue({ sizeBytes: 70000000 });
+
+      const result = await service.getUploadStatus('user-id', 'abc');
+
+      expect(result.uploadedParts).toEqual([
+        { partNumber: 1, sizeBytes: 67108864 },
+        { partNumber: 2, sizeBytes: 2891136 },
+      ]);
+    });
+
+    it('should list no parts when neither upload nor object exist', async () => {
+      storage.listParts.mockResolvedValue(null);
+      storage.headObject.mockResolvedValue(null);
+
+      const result = await service.getUploadStatus('user-id', 'abc');
+
+      expect(result.uploadedParts).toEqual([]);
     });
   });
 });
