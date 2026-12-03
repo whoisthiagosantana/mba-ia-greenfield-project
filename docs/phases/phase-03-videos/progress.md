@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/15 completed
+**SIs:** 2/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -22,7 +22,11 @@
   - Suíte existente depois do SI: a primeira rodada, logo após recriar o contêiner, teve 4 falhas em `auth.service.integration-spec.ts`; não reproduziu (suíte isolada 25/25; suíte completa 144/144 duas vezes, uma delas com o cache do Jest limpo). A saída da falha não foi capturada.
 
 ### SI-03.2 — Configurar storage, fila e ambiente de teste
-- **Status:** pending
+- **Status:** completed
+- **Tests:** 14/14 passing (`src/config`: storage, queue, swagger, env.validation); `tsc --noEmit` 0
+- **Observations:**
+  - `testTimeout: 30000` nas duas configs do Jest, além do `maxWorkers: 1` do plano: os testes de integração desta fase usam storage, fila e FFmpeg reais.
+  - Corrigida no `.env.example` a linha `MAIL_FROM`, anterior à fase: o Docker Compose não conseguia ler um `.env` copiado do exemplo (`unexpected character "<"`).
 
 ### SI-03.3 — Implementar o StorageService
 - **Status:** pending
