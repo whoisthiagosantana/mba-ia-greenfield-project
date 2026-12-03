@@ -12,6 +12,7 @@ import queueConfig from './config/queue.config';
 import storageConfig from './config/storage.config';
 import swaggerConfig from './config/swagger.config';
 import { envValidationSchema } from './config/env.validation';
+import { producerQueueRoot } from './queue/producer-queue-root';
 import { VideosModule } from './videos/videos.module';
 
 @Module({
@@ -44,6 +45,7 @@ import { VideosModule } from './videos/videos.module';
         synchronize: false,
       }),
     }),
+    producerQueueRoot(),
     AuthModule,
     VideosModule,
   ],

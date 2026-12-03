@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/15 completed
+**SIs:** 8/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -62,7 +62,11 @@
   - StorageService passou a expor uploadUrlTtlSeconds
 
 ### SI-03.8 — Fila de processamento e conclusão do upload
-- **Status:** pending
+- **Status:** completed
+- **Tests:** npm test 214/214 (37 suítes), test:e2e 70/70 (videos-upload-complete: 7 cenários), tsc 0
+- **Observations:**
+  - enableOfflineQueue: false sozinho não bastou: com o Redis inalcançável o add do BullMQ fica pendente até a primeira conexão; o producer limita a publicação a 5 s (verificado contra uma porta fechada do serviço redis, rejeição em 5004 ms; coberto por unit com timers falsos)
+  - Conexão de producer isolada em src/queue/producer-queue-root.ts; o worker usará a própria
 
 ### SI-03.9 — Extrair metadados e thumbnail com FFmpeg
 - **Status:** pending

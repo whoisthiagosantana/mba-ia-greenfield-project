@@ -18,6 +18,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { CreateUploadResponseDto } from './dto/create-upload-response.dto';
 import { CreateUploadDto } from './dto/create-upload.dto';
 import { PartUrlsResponseDto } from './dto/part-urls-response.dto';
@@ -162,5 +163,43 @@ export class VideosController {
       uploadedParts,
       processingError: video.processing_error as ProcessingError | null,
     };
+  }
+
+  @SkipThrottle()
+  @Post(':publicId/upload/complete')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Complete the upload',
+    description:
+      'Assembles the uploaded parts, checks the final size and queues the video for processing. Safe to repeat while processing.',
+  })
+  @ApiResponse({
+    status: 202,
+    description: 'Video queued for processing',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found in the channel of the user',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Parts missing, size mismatch, parts refused by storage or status that does not accept completion',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async completeUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<CompleteUploadResponseDto> {
+    const video = await this.videosService.completeUpload(user.sub, publicId);
+    return { publicId: video.public_id, status: video.status };
   }
 }

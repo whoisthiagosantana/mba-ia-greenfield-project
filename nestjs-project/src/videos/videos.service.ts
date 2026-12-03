@@ -7,16 +7,30 @@ import { Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors';
 import appConfig from '../config/app.config';
+import {
+  InvalidUploadPartsError,
+  MultipartUploadNotFoundError,
+} from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
+import type { UploadedPart } from '../storage/storage.types';
 import { Video, VideoStatus } from './entities/video.entity';
+import { VideoProcessingProducer } from './processing/video-processing.producer';
 import { generatePublicId } from './public-id';
 import { countParts, describeParts } from './upload-layout';
 import { originalObjectKey } from './video-keys';
-import { PUBLIC_ID_COLUMN, PUBLIC_ID_MAX_ATTEMPTS } from './videos.constants';
+import {
+  MAX_VIDEO_SIZE_BYTES,
+  PROCESSING_ERRORS,
+  PUBLIC_ID_COLUMN,
+  PUBLIC_ID_MAX_ATTEMPTS,
+} from './videos.constants';
 import {
   ChannelNotFoundException,
   InvalidPartNumberException,
   InvalidUploadStateException,
+  UploadIncompleteException,
+  UploadInvalidPartsException,
+  UploadSizeMismatchException,
   VideoNotFoundException,
 } from './videos.exceptions';
 import type {
@@ -34,6 +48,7 @@ export class VideosService {
     @InjectRepository(Video) private readonly videos: Repository<Video>,
     private readonly channelsService: ChannelsService,
     private readonly storage: StorageService,
+    private readonly producer: VideoProcessingProducer,
     @Inject(appConfig.KEY)
     private readonly app: ConfigType<typeof appConfig>,
   ) {}
@@ -121,6 +136,102 @@ export class VideosService {
           ? await this.findUploadedParts(video)
           : [],
     };
+  }
+
+  /**
+   * Closes the upload and hands the video to the worker. Calling it again while
+   * processing only publishes the job again, in case the first attempt was lost.
+   */
+  async completeUpload(userId: string, publicId: string): Promise<Video> {
+    const video = await this.findOwnedVideo(userId, publicId);
+    if (video.status === VideoStatus.DRAFT) {
+      await this.assembleObject(video);
+      await this.startProcessing(video);
+    } else if (video.status !== VideoStatus.PROCESSING) {
+      throw new InvalidUploadStateException();
+    }
+    // If this fails the video stays in processing and the call can be repeated.
+    await this.producer.enqueue(video.id);
+    return video;
+  }
+
+  /** Leaves a verified object of the declared size in storage. */
+  private async assembleObject(video: Video): Promise<void> {
+    const parts = await this.storage.listParts(
+      video.storage_key,
+      video.upload_id,
+    );
+    if (parts !== null) await this.finalizeMultipart(video, parts);
+
+    // A missing multipart upload may have been finalized by an earlier attempt.
+    const object = await this.storage.headObject(video.storage_key);
+    if (!object) throw new UploadIncompleteException();
+    if (
+      object.sizeBytes !== video.size_bytes ||
+      object.sizeBytes > MAX_VIDEO_SIZE_BYTES
+    ) {
+      await this.rejectObject(video);
+      throw new UploadSizeMismatchException();
+    }
+  }
+
+  private async finalizeMultipart(
+    video: Video,
+    parts: UploadedPart[],
+  ): Promise<void> {
+    const sent = new Set(parts.map((part) => part.partNumber));
+    const partCount = countParts(video.size_bytes);
+    for (let partNumber = 1; partNumber <= partCount; partNumber++) {
+      if (!sent.has(partNumber)) throw new UploadIncompleteException();
+    }
+    const total = parts.reduce((sum, part) => sum + part.sizeBytes, 0);
+    if (total !== video.size_bytes) throw new UploadSizeMismatchException();
+
+    try {
+      await this.storage.completeMultipartUpload(
+        video.storage_key,
+        video.upload_id,
+        parts,
+      );
+    } catch (err) {
+      if (err instanceof InvalidUploadPartsError) {
+        throw new UploadInvalidPartsException();
+      }
+      // Finalized by a concurrent call: the object decides what happens next.
+      if (!(err instanceof MultipartUploadNotFoundError)) throw err;
+    }
+  }
+
+  /** A finalized object that does not match cannot be fixed by resending parts. */
+  private async rejectObject(video: Video): Promise<void> {
+    const rejected = await this.transition(video.id, VideoStatus.DRAFT, {
+      status: VideoStatus.FAILED,
+      processing_error: PROCESSING_ERRORS.UPLOAD_SIZE_MISMATCH,
+    });
+    if (rejected) await this.storage.deleteObject(video.storage_key);
+  }
+
+  private async startProcessing(video: Video): Promise<void> {
+    const started = await this.transition(video.id, VideoStatus.DRAFT, {
+      status: VideoStatus.PROCESSING,
+    });
+    if (!started) {
+      const current = await this.videos.findOneBy({ id: video.id });
+      if (current?.status !== VideoStatus.PROCESSING) {
+        throw new InvalidUploadStateException();
+      }
+    }
+    video.status = VideoStatus.PROCESSING;
+  }
+
+  /** Applies the changes only if the video is still in the expected status. */
+  private async transition(
+    id: string,
+    from: VideoStatus,
+    changes: Partial<Pick<Video, 'status' | 'processing_error'>>,
+  ): Promise<boolean> {
+    const result = await this.videos.update({ id, status: from }, changes);
+    return result.affected === 1;
   }
 
   /** Someone else's video is reported exactly like a missing one. */
