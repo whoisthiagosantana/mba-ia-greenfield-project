@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 14/15 completed
+**Status:** completed
+**SIs:** 15/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -115,4 +115,9 @@
   - Arquivo de teste e objeto de 10 GiB apagados ao final
 
 ### SI-03.15 — Atualizar documentação e contrato OpenAPI
-- **Status:** pending
+- **Status:** completed
+- **Tests:** npm test 270/270 (45 suítes), test:e2e 78/78 (8 suítes), openapi-export 18/18, tsc 0, build 0, lint 0 erros e 23 avisos
+- **Observations:**
+  - openapi.json regenerado com as oito rotas de vídeo
+  - CreateUploadDto e RequestPartUrlsDto ganharam @ApiProperty: o export não carrega os metadados do plugin e os corpos saíam vazios (nos DTOs de auth, anteriores à fase, continua assim)
+  - O SI foi pausado quando / ficou abaixo de 12% livre, por consumo externo ao projeto; o coordenador fixou o piso em 10% e a execução foi retomada (mínimo durante a DoD: 11,759%)

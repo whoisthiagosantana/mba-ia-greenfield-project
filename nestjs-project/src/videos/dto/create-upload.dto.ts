@@ -1,3 +1,4 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsInt,
   IsOptional,
@@ -17,25 +18,44 @@ import {
 } from '../videos.constants';
 
 export class CreateUploadDto {
-  /** Name of the file on the client, used as the default title. */
+  @ApiProperty({
+    description: 'Name of the file on the client, used as the default title',
+    example: 'my-trip.mp4',
+    maxLength: MAX_FILE_NAME_LENGTH,
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(MAX_FILE_NAME_LENGTH)
   fileName: string;
 
-  /** MIME type of the file; must be a video type. */
+  @ApiProperty({
+    description: 'MIME type of the file; must be a video type',
+    example: 'video/mp4',
+    maxLength: MAX_CONTENT_TYPE_LENGTH,
+  })
   @IsString()
   @Matches(VIDEO_CONTENT_TYPE_PATTERN)
   @MaxLength(MAX_CONTENT_TYPE_LENGTH)
   contentType: string;
 
-  /** Exact size of the file in bytes, up to 10 GiB. */
+  @ApiProperty({
+    description: 'Exact size of the file in bytes, up to 10 GiB',
+    type: 'integer',
+    example: 104857600,
+    minimum: 1,
+    maximum: MAX_VIDEO_SIZE_BYTES,
+  })
   @IsInt()
   @Min(1)
   @Max(MAX_VIDEO_SIZE_BYTES)
   sizeBytes: number;
 
-  /** Title of the video; defaults to the file name without extension. */
+  @ApiPropertyOptional({
+    description:
+      'Title of the video; defaults to the file name without extension',
+    example: 'My trip',
+    maxLength: MAX_TITLE_LENGTH,
+  })
   @IsOptional()
   @IsString()
   @MinLength(1)

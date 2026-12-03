@@ -10,7 +10,7 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
+- `nestjs-project/` — Backend API and video worker (NestJS 11, TypeScript, Express). Contains modules for auth, users, channels, mail, videos and storage.
 - `docs/` — Project documentation, architecture diagrams, and planning.
 - `next-frontend/` (Next.js) — not yet initialized
 
@@ -19,12 +19,38 @@ This is a monorepo with two main areas:
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
 - **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
-- **Email Service** (SMTP) → account confirmation and password recovery
+- **API** (Nest.js) → business rules, auth, reads/writes DB, manages multipart uploads and signs storage URLs (video bytes never pass through it), publishes jobs to the queue, sends emails
+- **Video Worker** (Nest.js standalone app + FFmpeg, entrypoint `nestjs-project/src/worker.ts`) → consumes jobs from the queue, extracts metadata and thumbnail, updates DB and storage
+- **Database** (PostgreSQL) → users, channels, videos (comments and likes in later phases)
+- **Object Storage** (S3 API; locally the MinIO fork `pgsty/silo`) → video files and thumbnails, private bucket
+- **Message Queue** (BullMQ on Redis) → video processing job queue
+- **Email Service** (SMTP; Mailpit locally) → account confirmation and password recovery
+
+## Videos
+
+Upload and playback go straight between the client and Object Storage through presigned URLs.
+
+1. `POST /videos/uploads` pre-registers a `draft` in the user's channel, opens a multipart upload and returns the video URL (`{APP_URL}/videos/{publicId}`), `partSize` (64 MiB) and `partCount`. Maximum file size: 10 GiB.
+2. `POST /videos/:publicId/upload/parts` signs up to 20 part URLs per call; the client `PUT`s each part to storage. `GET /videos/:publicId/upload` reports status and parts already sent (resume).
+3. `POST /videos/:publicId/upload/complete` checks parts and size, closes the multipart upload, moves the video to `processing` and publishes the job (`jobId` = video id). It is safe to repeat while `processing`.
+4. The worker reads the object through an internal presigned URL (`ffprobe` + one JPEG frame) and moves the video to `ready` or `failed`.
+
+**Status:** `draft` → `processing` → `ready` | `failed` (`draft` → `failed` only when the finalized object does not match the declared size). `processing_error` is `INVALID_MEDIA`, `PROCESSING_FAILED` (3 attempts spent or job stalled) or `UPLOAD_SIZE_MISMATCH`. Every transition is conditional on the expected current status.
+
+| Route | Access |
+|-------|--------|
+| `POST /videos/uploads` | authenticated |
+| `POST /videos/:publicId/upload/parts` | channel owner |
+| `GET /videos/:publicId/upload` | channel owner |
+| `POST /videos/:publicId/upload/complete` | channel owner |
+| `GET /videos/:publicId` | anonymous, `ready` only |
+| `GET /videos/:publicId/stream` | anonymous, `ready` only — `302` to storage, which answers `Range` with `206` |
+| `GET /videos/:publicId/download` | anonymous, `ready` only — `302`, `Content-Disposition: attachment` |
+| `GET /videos/:publicId/thumbnail` | anonymous, `ready` only — `302` to the JPEG |
+
+Someone else's video answers `404 VIDEO_NOT_FOUND`, like a missing one. Anonymous routes are limited to 300 requests / 60 s per IP; owner routes are not throttled. Details: [docs/phases/phase-03-videos/phase-03-videos.md](docs/phases/phase-03-videos/phase-03-videos.md) and the contract in `nestjs-project/openapi.json`.
+
+Known limits: abandoned multipart uploads are not expired (no lifecycle rule), and the bucket has no CORS configuration yet (needed when the browser frontend uploads directly).
 
 ## Docker Networking
 
@@ -36,6 +62,8 @@ Inside a container, `localhost` refers to the container itself, not the host mac
 - **Wrong:** `DB_HOST=localhost`
 
 This applies to all environment variables, configuration files, and code that references service hosts.
+
+The one value meant for clients outside the network is `S3_PUBLIC_ENDPOINT`, the host written into the presigned URLs the API hands out (`http://localhost:9000` for a browser on the host). It is never used for service-to-service calls, which use `S3_ENDPOINT=http://minio:9000`.
 
 ## Working Principles
 
