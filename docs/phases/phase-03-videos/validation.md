@@ -1,12 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: clean
-issue_count: 0
-# `stat` was not permitted in the authoring session; mtimes not recorded.
+status: dirty
+issue_count: 5
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "unavailable"
-  docs/decisions/technical-decisions-phase-03-videos.md: "unavailable"
+  docs/phases/phase-03-videos/context.md: "2026-12-03T08:42:37-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-03T08:41:36-03:00"
 issues:
   - { id: IC-1, status: resolved, summary: "Testing guide prescribes filesystem storage; phase requires real MinIO", resolved_by: clarification }
   - { id: IC-2, status: resolved, summary: "Global 10 req/min throttle collides with upload parts and playback routes", resolved_by: phase-02-auth/TD-08 }
@@ -25,6 +24,11 @@ issues:
   - { id: OQ-9, status: resolved, summary: "TD-09 pending — status lifecycle and failure", resolved_by: phase-03-videos/TD-09 }
   - { id: ICC-1, status: resolved, summary: "Client-facing storage URL vs 'never localhost' networking rule", resolved_by: clarification }
   - { id: AMB-3, status: resolved, summary: "How video-worker comes up before dependencies are installed", resolved_by: clarification }
+  - { id: IC-3, status: open, summary: "TD-04 pins pgsty/minio, renamed to pgsty/silo; tag is frozen" }
+  - { id: DG-3, status: open, summary: "MediaService depends on StorageService and jest env, not only on FFmpeg" }
+  - { id: AMB-4, status: open, summary: "State after multipart is finalized but enqueue or DB step fails" }
+  - { id: AMB-5, status: open, summary: "CompleteMultipartUpload errors (EntityTooSmall, InvalidPart) undefined" }
+  - { id: AMB-6, status: open, summary: "10 GiB proof has no explicit free-disk floor" }
 advisories: []
 ---
 
@@ -34,11 +38,20 @@ advisories: []
 
 ### Inconsistencies
 
-_None._
+- **IC-3** — TD-04 pins `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` and calls it a "maintained rebuild", but the
+  repository was renamed to `pgsty/silo` on 2026-08-06 and that tag is frozen. Explicit choice: (a) revise TD-04 to
+  the current `pgsty/silo` tag; (b) keep the frozen tag; (c) build from source.
 
 ### Ambiguities
 
-_None._
+- **AMB-4** — "Complete upload" finalizes the multipart before the status change and the enqueue; the behaviour of the
+  upload routes after a failure in between is not defined (`ListParts` answers `NoSuchUpload`). Explicit choice:
+  (a) keep `processing` when the enqueue fails and make upload routes tolerate a finalized multipart; (b) revert to
+  `draft` and re-create the multipart.
+- **AMB-5** — A rejected `CompleteMultipartUpload` (`EntityTooSmall`, `InvalidPart`) has no domain error. Explicit
+  choice: (a) map to a 409 domain code; (b) leave as 500.
+- **AMB-6** — The 10 GiB proof states no minimum free space. Explicit choice: set the floor on the disk that holds the
+  storage data.
 
 ### Missing Decisions
 
@@ -46,7 +59,9 @@ _None._
 
 ### Dependency Gaps
 
-_None._
+- **DG-3** — "Geração automática de thumbnail" reads objects through a presigned internal URL, so the media step needs
+  the storage service and the test environment setup besides FFmpeg; that ordering is not documented. Explicit choice:
+  declare both as dependencies of the media step.
 
 ### Inherited Constraint Conflicts
 
@@ -70,9 +85,10 @@ _UI scope: not applicable. The literal substring rule of `plan-context` Step 0.5
 | 1 | dirty | IC-1, IC-2, AMB-1, AMB-2, DG-1, DG-2, OQ-1…OQ-9 (15) | resolve: nine TDs decided, library-refs written, six clarifications, revision on phase-02-auth/TD-08 |
 | 2 | dirty | ICC-1, AMB-3 (2, both raised by the decisions of round 1) | resolve: two clarifications in context.md |
 | 3 | clean | — | plan-build |
+| 4 | dirty | IC-3, DG-3, AMB-4, AMB-5, AMB-6 (5, from the independent plan review) | resolve (round 5) |
 
-_All three rounds were run by the same agent that wrote the artifacts; no independent reviewer. Staleness
-checks based on `sources_mtime` could not be executed (no shell access)._
+_Rounds 1–3 were run by the agent that wrote the artifacts, without shell access. Round 4 ran with shell access (real
+mtimes) and ingests the findings of an independent read-only review of the plan._
 
 ## Resolved Issues
 
