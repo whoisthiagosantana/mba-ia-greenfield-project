@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/15 completed
+**SIs:** 14/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -105,7 +105,14 @@
   - AppModule e WorkerModule sobem no mesmo processo de teste, com a fila streamtube-test
 
 ### SI-03.14 — Provar o upload real de 10 GiB
-- **Status:** pending
+- **Status:** completed
+- **Tests:** verificação operacional (abaixo); tsc 0
+- **Observations:**
+  - Upload real de 10737418240 bytes pela API em execução (build + start:prod) e video-worker: 160 partes, conclusão 202 em 0,8 s, status final ready; objeto no storage com 10737418240 bytes (Content-Range pelo stream e mcli stat, ETag com sufixo -160)
+  - Tempos: arquivo gerado em 71,2 s (MP4 faststart completado com uma caixa free, sem arquivo esparso); envio 185,8 s; processamento 1 s; total 187,6 s
+  - Memória do processo da API (44 amostras, a cada ~6 s): RSS entre 108 e 185 MB, pico (VmHWM) 220 MB; contêiner entre 96 e 150 MiB; GET / respondeu durante o envio, no máximo em 4 ms. O script rodou em contêiner separado (run --rm)
+  - Discos antes: / com 61,27 GB livres (12,196%); disco dos dados e do arquivo de teste com 1385,9 GB livres (35,2%). Mínimos durante: / 12,175%; dados 1365,0 GB (34,7%)
+  - Arquivo de teste e objeto de 10 GiB apagados ao final
 
 ### SI-03.15 — Atualizar documentação e contrato OpenAPI
 - **Status:** pending
