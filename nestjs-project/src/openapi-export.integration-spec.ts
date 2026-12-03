@@ -128,4 +128,54 @@ describe('exportSpec (integration)', () => {
       }
     }
   });
+
+  const ownerRoutes = [
+    { path: '/videos/uploads', method: 'post' },
+    { path: '/videos/{publicId}/upload/parts', method: 'post' },
+    { path: '/videos/{publicId}/upload', method: 'get' },
+    { path: '/videos/{publicId}/upload/complete', method: 'post' },
+  ];
+  const publicRoutes = [
+    { path: '/videos/{publicId}', method: 'get' },
+    { path: '/videos/{publicId}/stream', method: 'get' },
+    { path: '/videos/{publicId}/download', method: 'get' },
+    { path: '/videos/{publicId}/thumbnail', method: 'get' },
+  ];
+  const operationOf = ({ path, method }: { path: string; method: string }) => {
+    const paths = document.paths as Record<
+      string,
+      Record<string, { security?: Array<Record<string, unknown>> }>
+    >;
+    return paths[path]?.[method];
+  };
+
+  it.each(ownerRoutes)(
+    'documents $method $path as requiring the access token',
+    (route) => {
+      expect(operationOf(route)?.security).toEqual([{ 'access-token': [] }]);
+    },
+  );
+
+  it.each(publicRoutes)('documents $method $path as anonymous', (route) => {
+    const operation = operationOf(route);
+
+    expect(operation).toBeDefined();
+    expect(operation?.security ?? []).toEqual([]);
+  });
+
+  it('describes the fields of the video request bodies', () => {
+    const { schemas } = document.components as {
+      schemas: Record<string, { properties: Record<string, unknown> }>;
+    };
+
+    expect(Object.keys(schemas.CreateUploadDto.properties)).toEqual([
+      'fileName',
+      'contentType',
+      'sizeBytes',
+      'title',
+    ]);
+    expect(Object.keys(schemas.RequestPartUrlsDto.properties)).toEqual([
+      'partNumbers',
+    ]);
+  });
 });
