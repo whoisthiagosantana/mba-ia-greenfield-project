@@ -20,9 +20,8 @@ libs:
     version: "distribution package of the dev image base (node:25.6.0-slim)"
     context7_id: "/websites/ffmpeg_ffmpeg-all"
     fetched_at: "2026-12-03"
-# `stat` was not permitted in the authoring session; mtimes not recorded.
 sources_mtime:
-  docs/decisions/technical-decisions-phase-03-videos.md: "unavailable"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-03T08:55:21-03:00"
 ---
 
 # Library references — phase-03-videos

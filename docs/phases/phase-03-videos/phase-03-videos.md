@@ -2,11 +2,10 @@
 kind: phase
 name: phase-03-videos
 test_specs_aware: true
-# `stat` was not permitted in the authoring session; mtimes not recorded.
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "unavailable"
-  docs/phases/phase-03-videos/validation.md: "unavailable"
-  docs/phases/phase-03-videos/library-refs.md: "unavailable"
+  docs/phases/phase-03-videos/context.md: "2026-12-03T08:55:53-03:00"
+  docs/phases/phase-03-videos/validation.md: "2026-12-03T08:56:11-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-03T08:55:54-03:00"
 ---
 
 # Fase 03 — Upload e Processamento de Vídeos
@@ -15,7 +14,12 @@ sources_mtime:
 
 Entregar, no `nestjs-project/`, o upload de vídeos de até 10 GiB direto para o object storage (sem o arquivo passar pela API), com pré-cadastro como rascunho, processamento automático em um worker separado (metadados, duração e thumbnail), URL única por vídeo, reprodução por streaming e download — com storage, fila e worker subindo pelo Docker Compose.
 
-**Fora de escopo:** telas no `next-frontend/`; edição, categorias, publicação e visibilidade (Fase 04); player e contagem de visualizações (Fase 05); transcodificação.
+**Fora de escopo:** telas no `next-frontend/`; edição, categorias, publicação e visibilidade (Fase 04); player e contagem de visualizações (Fase 05); transcodificação; cancelamento de upload e expiração de multipart abandonado (nenhuma capacidade pede; o bootstrap do bucket não cria lifecycle rule, e as partes de um upload abandonado ficam a cargo da limpeza própria do storage); configuração de CORS no bucket para o `PUT` direto do navegador (a interface de vídeo não faz parte da fase).
+
+**Riscos aceitos:**
+
+- Vídeo preso em `processing`: se o enqueue falhar e o dono não chamar a conclusão de novo, não há reconciliação automática (per `phase-03-videos/TD-09`).
+- As URLs pré-assinadas dão acesso a quem as tiver até expirarem (per `phase-03-videos/TD-08`).
 
 ---
 
@@ -27,8 +31,8 @@ Entregar, no `nestjs-project/`, o upload de vídeos de até 10 GiB direto para o
 
 **Technical actions:**
 
-1. Instalar `ffmpeg` (pacote Debian) em `nestjs-project/Dockerfile.dev`, no trecho executado como root, antes de `USER node` (per `phase-03-videos/TD-06`)
-2. Adicionar ao `compose.yaml` o serviço `minio` com a imagem `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (`server /data --console-address :9001`, portas 9000/9001, volume nomeado, credenciais de desenvolvimento, healthcheck usando uma ferramenta que exista de fato na imagem). **Primeiro passo:** provar que a imagem baixa e sobe; se não subir, trocar pela Opção C (build a partir do fonte) e registrar como revisão do TD (per `phase-03-videos/TD-04`)
+1. Instalar `ffmpeg` (pacote Debian) em `nestjs-project/Dockerfile.dev`, no trecho executado como root, antes de `USER node`, com `apt-get update && apt-get install -y --no-install-recommends` e `rm -rf /var/lib/apt/lists/*` (per `phase-03-videos/TD-06`)
+2. Adicionar ao `compose.yaml` o serviço `minio` com a imagem `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (`server /data --console-address :9001`, portas 9000/9001, volume nomeado, credenciais de desenvolvimento, healthcheck `mcli ready local`, comprovado na imagem antes da implementação) (per `phase-03-videos/TD-04`)
 3. Adicionar o serviço `redis` (`redis:8-alpine`, `--maxmemory-policy noeviction`, healthcheck `redis-cli ping`) e incluir `minio` e `redis` no `depends_on` do `nestjs-api` com `service_healthy` (per `phase-03-videos/TD-01`)
 4. Instalar `@nestjs/bullmq@^11.0.4`, `bullmq@^5`, `@aws-sdk/client-s3@^3` e `@aws-sdk/s3-request-presigner@^3`; registrar as versões resolvidas em `library-refs.md` e conferir nos tipos instalados as APIs ali listadas (per `phase-03-videos/TD-01`, `phase-03-videos/TD-03`)
 5. Atualizar `.claude/skills/testing-guide-nestjs-project/references/external-systems.md`: nesta fase o storage é testado contra o MinIO real do Compose e a fila contra o Redis real (BullMQ, com prefixo próprio de teste) (resolve IC-1)
@@ -181,7 +185,7 @@ Entregar, no `nestjs-project/`, o upload de vídeos de até 10 GiB direto para o
 **Technical actions:**
 
 1. Criar `src/videos/dto/create-upload.dto.ts` com as validações de `### API Contracts` → `POST /videos/uploads` (per `phase-02-auth/TD-06`)
-2. Criar `src/videos/videos.controller.ts` com `@SkipThrottle()`, `@CurrentUser()` e a rota respondendo `201` (resolve IC-2)
+2. Criar `src/videos/videos.controller.ts` com `@CurrentUser()` e a rota respondendo `201`, com `@SkipThrottle()` na rota (e em cada rota autenticada do dono criada depois), nunca no controller inteiro (resolve IC-2)
 3. Criar o DTO de resposta e documentar com `@nestjs/swagger` (`@ApiBearerAuth('access-token')`, `ApiErrorEnvelope`) (per `openapi-docs-nestjs/TD-01`)
 
 **Tests:**
@@ -211,7 +215,7 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 **Technical actions:**
 
 1. Implementar em `VideosService` a busca do vídeo do dono (`VIDEO_NOT_FOUND` para inexistente ou de outro canal) e o cálculo de `partCount` (per `phase-03-videos/TD-02`)
-2. Implementar `createPartUrls` (somente `draft`; valida `partNumber <= partCount`) e `getUploadStatus` (lista partes do storage quando `draft`)
+2. Implementar `createPartUrls` (somente `draft` com multipart aberto; valida `partNumber <= partCount`) e `getUploadStatus` (lista partes do storage quando `draft`). `draft` com multipart já finalizado: o status informa todas as partes como enviadas (tamanhos derivados do objeto) e o pedido de URLs responde `409 INVALID_UPLOAD_STATE`; sem multipart nem objeto: status sem partes e pedido de URLs `409 INVALID_UPLOAD_STATE` (resolve AMB-4)
 3. Criar `src/videos/dto/request-part-urls.dto.ts` e os DTOs de resposta
 4. Adicionar as duas rotas ao controller, documentadas conforme `### API Contracts`
 
@@ -231,6 +235,7 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 - Vídeo de outro usuário retorna `404 VIDEO_NOT_FOUND` nas duas rotas
 - Vídeo fora de `draft` retorna `409 INVALID_UPLOAD_STATE` ao pedir URLs
 - `GET /videos/:publicId/upload` lista as partes já enviadas com o tamanho de cada uma
+- Com o multipart já finalizado e o vídeo ainda `draft`, o status lista todas as partes e o pedido de URLs responde `409 INVALID_UPLOAD_STATE`, sem `500`
 
 ---
 
@@ -246,16 +251,16 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 
 1. Registrar `BullModule.forRootAsync` (conexão e prefixo de `queueConfig`) no `AppModule` e `registerQueue('video-processing')` no `VideosModule` (per `phase-03-videos/TD-01`)
 2. Criar `src/videos/processing/video-processing.queue.ts` (nome, payload, opções do job conforme `### Events/Messages`) e `video-processing.producer.ts`
-3. Implementar `completeUpload`: lista as partes; exige 1..`partCount` e soma igual a `size_bytes`; completa o multipart (se o upload já foi completado, confirma por `headObject`); confere o tamanho do objeto final e o limite — objeto divergente é apagado e o vídeo passa a `failed` (per `phase-03-videos/TD-02`)
-4. Transição condicional `draft → processing` antes do enqueue; falha do enqueue devolve a `draft` e propaga o erro; chamada em `processing` apenas recoloca o job (per `phase-03-videos/TD-09`)
+3. Implementar `completeUpload`: lista as partes; exige 1..`partCount` e soma igual a `size_bytes`; completa o multipart (se o multipart já foi finalizado, segue a partir do objeto confirmado por `headObject`; sem objeto, `UPLOAD_INCOMPLETE`); recusa do storage (`EntityTooSmall`, `InvalidPart`, `InvalidPartOrder`) vira `UPLOAD_INVALID_PARTS` e o vídeo continua `draft`; confere o tamanho do objeto final e o limite — objeto divergente é apagado e o vídeo passa a `failed` (per `phase-03-videos/TD-02`; resolve AMB-4, AMB-5)
+4. Transição condicional `draft → processing` antes do enqueue; falha do enqueue propaga o erro e o vídeo **permanece** `processing`; chamada em `processing` apenas recoloca o job. O producer falha rápido quando o Redis está fora, sem deixar a requisição pendurada (per `phase-03-videos/TD-09`)
 5. Adicionar a rota `202` ao controller, documentada
 
 **Tests:**
 
 | Artifact | Layer | Test file |
 |----------|-------|-----------|
-| `VideosService.completeUpload` | Unit: incompleto, divergência, já completado, falha de enqueue, estados | `src/videos/videos.service.spec.ts` |
-| `VideosService.completeUpload` | Integration (DB + MinIO + Redis): job na fila com `{ videoId }`, sem duplicar na segunda chamada | `src/videos/videos-complete.integration-spec.ts` |
+| `VideosService.completeUpload` | Unit: incompleto, divergência, multipart já finalizado, partes recusadas pelo storage, falha de enqueue, estados | `src/videos/videos.service.spec.ts` |
+| `VideosService.completeUpload` | Integration (DB + MinIO + Redis): job na fila com `{ videoId }`, sem duplicar na segunda chamada; parte não final menor que 5 MiB; multipart já finalizado | `src/videos/videos-complete.integration-spec.ts` |
 | `VideoProcessingProducer` | Integration (Redis): `jobId`, tentativas e backoff | `src/videos/processing/video-processing.producer.integration-spec.ts` |
 
 **Dependencies:** SI-03.7
@@ -267,7 +272,8 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 - Com soma divergente do declarado retorna `409 UPLOAD_SIZE_MISMATCH` e o vídeo continua `draft`
 - Segunda chamada em `processing` retorna `202` e continua havendo um único job
 - Em `ready` ou `failed` retorna `409 INVALID_UPLOAD_STATE`
-- Se o enqueue falhar, o vídeo volta a `draft` e uma nova chamada conclui com `202`
+- Se o enqueue falhar, o vídeo fica `processing` e uma nova chamada responde `202` com o job na fila
+- Uma parte não final menor que 5 MiB (soma correta) retorna `409 UPLOAD_INVALID_PARTS` e o vídeo continua `draft`
 
 ---
 
@@ -289,7 +295,7 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 | Mapeamento do `ffprobe` | Unit: JSON → metadados, sem stream de vídeo, sem áudio, campos ausentes | `src/videos/processing/media.mapper.spec.ts` |
 | `MediaService` | Integration (ffmpeg real): metadados e thumbnail de fixtures; arquivo inválido | `src/videos/processing/media.service.integration-spec.ts` |
 
-**Dependencies:** SI-03.1 — FFmpeg na imagem
+**Dependencies:** SI-03.1 — FFmpeg na imagem; SI-03.2 — `jest-env`; SI-03.3 — `StorageService` e URL pré-assinada interna
 
 **Acceptance criteria:**
 
@@ -340,7 +346,7 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 **Technical actions:**
 
 1. Adicionar o script `start:worker` ao `package.json` (`ts-node -r tsconfig-paths/register src/worker.ts`), sem escrever em `dist/` (resolve AMB-3)
-2. Adicionar ao `compose.yaml` o serviço `video-worker`: mesma imagem e volume do `nestjs-api`, `depends_on` com `db`, `redis` e `minio` saudáveis, comando que espera `node_modules/.package-lock.json` e então executa `start:worker`, `restart: unless-stopped` (per `phase-03-videos/TD-05`)
+2. Adicionar ao `compose.yaml` o serviço `video-worker`: mesma imagem do `nestjs-api` (nome declarado em `image:` nos dois serviços, construída uma só vez pelo `nestjs-api`) e mesmo volume, `depends_on` com `db`, `redis` e `minio` saudáveis, comando que espera `node_modules/.package-lock.json` e então executa `start:worker`, `restart: unless-stopped` (per `phase-03-videos/TD-05`)
 
 **Tests:** _(empty — Infra)_
 
@@ -366,14 +372,14 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 1. Implementar em `VideosService` a busca pública, que só devolve vídeos `ready` (resolve AMB-1)
 2. Implementar as URLs de stream, download e thumbnail com os TTLs de `storageConfig`; sanitizar o nome no `Content-Disposition` (per `phase-03-videos/TD-08`)
 3. Criar o DTO de resposta pública, sem expor `id`, chaves de storage ou `upload_id`
-4. Adicionar as quatro rotas ao controller com `@Public()`, `302` e `Cache-Control: no-store`, documentadas
+4. Adicionar as quatro rotas ao controller com `@Public()` e `@Throttle` de 300 requisições / 60 s; as três rotas de arquivo respondem `302` com `Cache-Control: no-store`; documentar (per `phase-02-auth/TD-08`)
 
 **Tests:**
 
 | Artifact | Layer | Test file |
 |----------|-------|-----------|
-| `VideosService` (leitura) | Unit: filtro de status, sanitização do nome | `src/videos/videos.service.spec.ts` |
-| `VideosService` (leitura) | Integration: URLs válidas contra o MinIO | `src/videos/videos-playback.integration-spec.ts` |
+| `VideosService` (leitura) | Unit: filtro de status, sanitização do nome (acentos, aspas, quebra de linha) | `src/videos/videos.service.spec.ts` |
+| `VideosService` (leitura) | Integration: URLs válidas contra o MinIO; `Content-Disposition` de nome com acento e aspas | `src/videos/videos-playback.integration-spec.ts` |
 
 **Dependencies:** SI-03.8 — vídeos completados; SI-03.3 — URLs assinadas
 
@@ -387,15 +393,13 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 
 ---
 
-### SI-03.13 — Verificar o fluxo ponta a ponta e o upload de 10 GiB
+### SI-03.13 — Verificar o fluxo ponta a ponta
 
-**Description:** Prova os entregáveis da fase com infraestrutura real, inclusive no tamanho máximo.
+**Description:** Prova o ciclo completo com infraestrutura real e mais de uma parte.
 
 **Technical actions:**
 
-1. Criar `test/videos-pipeline.e2e-spec.ts`: sobe `AppModule` e `WorkerModule`, faz upload multipart real com mais de uma parte (> 64 MiB), conclui, espera `ready` e verifica stream (`206`) e download
-2. Criar `src/scripts/verify-large-upload.ts`: percorre o contrato pela API em execução enviando 10737418240 bytes gerados em fluxo (cabeçalho de um MP4 válido com `faststart`, seguido de preenchimento), sem materializar o arquivo em disco no cliente; se o `ffprobe` recusar o preenchimento, usar um vídeo gerado de tamanho equivalente e registrar
-3. Antes de rodar, medir o espaço livre do disco que guarda o volume do MinIO; rodar o script uma vez e registrar no `progress.md` tempo total, status final, memória do `nestjs-api` durante o envio e tamanho do objeto; apagar o objeto depois
+1. Criar `test/videos-pipeline.e2e-spec.ts`: sobe `AppModule` e `WorkerModule`, faz upload multipart real com mais de uma parte (> 64 MiB), conclui, espera `ready` e verifica stream (`206`), download e thumbnail (per `phase-03-videos/TD-02`, `phase-03-videos/TD-08`)
 
 **Tests:**
 
@@ -408,12 +412,33 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 **Acceptance criteria:**
 
 - Um upload com mais de uma parte chega a `ready` e é reproduzido com `206`
-- Um upload real de 10737418240 bytes é concluído com `202`, e o objeto no storage tem exatamente esse tamanho
-- Durante o envio, a API continua respondendo e sua memória não cresce proporcionalmente ao arquivo (medições registradas no `progress.md`)
+- O download devolve bytes idênticos aos enviados
 
 ---
 
-### SI-03.14 — Atualizar documentação e contrato OpenAPI
+### SI-03.14 — Provar o upload real de 10 GiB
+
+**Description:** Prova o entregável no tamanho máximo, pela API e pelo worker em execução.
+
+**Technical actions:**
+
+1. Criar `src/scripts/verify-large-upload.ts`: percorre o contrato pela API em execução enviando um arquivo de 10737418240 bytes parte a parte, em fluxo (sem carregar o arquivo em memória); o arquivo é um MP4 válido com `faststart` completado até o tamanho exato; se o `ffprobe` recusar o preenchimento, usar um vídeo gerado de tamanho equivalente e registrar
+2. Antes de rodar, medir o espaço livre do disco que guarda os dados do storage (25 GiB ou mais e mais de 15% livre) e do disco `/` (12% livre ou mais durante todo o teste); o arquivo de teste e os dados do storage ficam fora de `/` (resolve AMB-6)
+3. Rodar uma vez e registrar no `progress.md` tempo total, status final, memória do `nestjs-api` durante o envio e tamanho do objeto; apagar depois o arquivo de teste e o objeto
+
+**Tests:** _(empty — verificação operacional, registrada no `progress.md`)_
+
+**Dependencies:** SI-03.13
+
+**Acceptance criteria:**
+
+- Um upload real de 10737418240 bytes é concluído com `202`, e o objeto no storage tem exatamente esse tamanho
+- Durante o envio, a API continua respondendo e sua memória não cresce proporcionalmente ao arquivo (medições registradas no `progress.md`)
+- Ao final, o arquivo de teste e o objeto de 10 GiB não existem mais
+
+---
+
+### SI-03.15 — Atualizar documentação e contrato OpenAPI
 
 **Description:** Deixa a documentação coerente com o código entregue.
 
@@ -430,7 +455,7 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 |----------|-------|-----------|
 | Contrato OpenAPI | Integration: rotas de vídeo presentes e rotas do dono com segurança `access-token` | `src/openapi-export.integration-spec.ts` |
 
-**Dependencies:** SI-03.13
+**Dependencies:** SI-03.14
 
 **Acceptance criteria:**
 
@@ -480,14 +505,13 @@ _(empty — controller coberto só por E2E, autorado a partir do spec de `/plan-
 |----|------|------|
 | (novo) | draft | API — início do upload |
 | draft | processing | API — conclusão do upload |
-| processing | draft | API — somente quando o enqueue falha logo após a transição |
 | draft | failed | API — objeto final diverge do tamanho declarado ou excede o limite (`UPLOAD_SIZE_MISMATCH`) |
 | processing | ready | worker — metadados e thumbnail gravados |
 | processing | failed | worker — mídia inválida ou tentativas esgotadas |
 
 ### API Contracts
 
-Prefixo `videos`. Controller com `@SkipThrottle()` (per `phase-02-auth/TD-08`, revisão de 2026-12-03). Erros no envelope `{ statusCode, error, message }` (per `phase-02-auth/TD-07`). Constantes: `MAX_VIDEO_SIZE_BYTES = 10737418240`, `UPLOAD_PART_SIZE_BYTES = 67108864`, `MAX_PART_URLS_PER_REQUEST = 20` (per `phase-03-videos/TD-02`).
+Prefixo `videos`. Rotas autenticadas do dono com `@SkipThrottle()`; rotas anônimas com limite de 300 requisições / 60 s por IP (`429` acima disso) (per `phase-02-auth/TD-08`, revisões de 2026-12-03). Erros no envelope `{ statusCode, error, message }` (per `phase-02-auth/TD-07`). Constantes: `MAX_VIDEO_SIZE_BYTES = 10737418240`, `UPLOAD_PART_SIZE_BYTES = 67108864`, `MAX_PART_URLS_PER_REQUEST = 20` (per `phase-03-videos/TD-02`).
 
 #### POST /videos/uploads (SI-03.6)
 
@@ -533,7 +557,7 @@ Prefixo `videos`. Controller com `@SkipThrottle()` (per `phase-02-auth/TD-08`, r
 - 400 INVALID_PART_NUMBER: número maior que `partCount`
 - 401: sem token válido
 - 404 VIDEO_NOT_FOUND: inexistente ou de outro canal
-- 409 INVALID_UPLOAD_STATE: status diferente de `draft`
+- 409 INVALID_UPLOAD_STATE: status diferente de `draft`, ou multipart já finalizado ou inexistente
 
 O cliente envia cada parte com `PUT {url}`; todas têm `partSize` bytes, exceto a última.
 
@@ -549,7 +573,7 @@ O cliente envia cada parte com `PUT {url}`; todas têm `partSize` bytes, exceto 
 - status: `"draft" | "processing" | "ready" | "failed"`
 - partSize: number
 - partCount: number
-- uploadedParts: `{ partNumber: number, sizeBytes: number }[]` — lido do storage quando `draft`; vazio nos demais status (permite retomar o upload)
+- uploadedParts: `{ partNumber: number, sizeBytes: number }[]` — lido do storage quando `draft`; vazio nos demais status (permite retomar o upload). Com o multipart já finalizado, lista todas as partes (nada a reenviar: chamar a conclusão)
 - processingError: `"INVALID_MEDIA" | "PROCESSING_FAILED" | "UPLOAD_SIZE_MISMATCH" | null`
 
 **Error responses:**
@@ -572,11 +596,12 @@ O cliente envia cada parte com `PUT {url}`; todas têm `partSize` bytes, exceto 
 **Error responses:**
 - 401: sem token válido
 - 404 VIDEO_NOT_FOUND: inexistente ou de outro canal
-- 409 UPLOAD_INCOMPLETE: falta alguma parte de 1 a `partCount`
+- 409 UPLOAD_INCOMPLETE: falta alguma parte de 1 a `partCount`, ou não há multipart nem objeto
+- 409 UPLOAD_INVALID_PARTS: o storage recusa a conclusão (parte não final menor que 5 MiB, ETag inválido ou ordem inválida); o vídeo permanece `draft`
 - 409 UPLOAD_SIZE_MISMATCH: soma das partes difere de `sizeBytes`; o vídeo permanece `draft` e as partes podem ser reenviadas
 - 409 INVALID_UPLOAD_STATE: status `ready` ou `failed`
 
-Chamada repetida com status `processing` responde 202 e recoloca o mesmo job (deduplicado por `jobId`).
+Chamada repetida com status `processing` responde 202 e recoloca o mesmo job (deduplicado por `jobId`). Se o enqueue falhar, a resposta é `5xx` e o vídeo permanece `processing`.
 
 ---
 
@@ -650,6 +675,7 @@ Owner = usuário cujo canal (obtido via `ChannelsService`) é o `channel_id` do 
 | INVALID_UPLOAD_STATE | 409 | Operação de upload em status que não a admite |
 | UPLOAD_INCOMPLETE | 409 | Conclusão com partes faltando |
 | UPLOAD_SIZE_MISMATCH | 409 | Soma das partes (ou objeto final) difere do tamanho declarado |
+| UPLOAD_INVALID_PARTS | 409 | O storage recusa o `CompleteMultipartUpload` (`EntityTooSmall`, `InvalidPart`, `InvalidPartOrder`) |
 
 **Erros de processamento** (não são HTTP; ficam em `videos.processing_error`):
 
@@ -682,22 +708,23 @@ Owner = usuário cujo canal (obtido via `ChannelsService`) é o `channel_id` do 
 
 ```
 SI-03.1 (root — serviços, FFmpeg, libs)
-├── SI-03.2 — configuração e ambiente de teste
-│   ├── SI-03.3 — StorageService
-│   └── SI-03.4 — entidade e migration
-│       └── SI-03.5 — pré-cadastro (depende de SI-03.3 + SI-03.4)
-│           └── SI-03.6 — POST /videos/uploads
-│               └── SI-03.7 — partes e status
-│                   └── SI-03.8 — fila e conclusão
-└── SI-03.9 — MediaService (FFmpeg)
+└── SI-03.2 — configuração e ambiente de teste
+    ├── SI-03.3 — StorageService
+    │   └── SI-03.9 — MediaService (depende de SI-03.1 + SI-03.2 + SI-03.3)
+    └── SI-03.4 — entidade e migration
+        └── SI-03.5 — pré-cadastro (depende de SI-03.3 + SI-03.4)
+            └── SI-03.6 — POST /videos/uploads
+                └── SI-03.7 — partes e status
+                    └── SI-03.8 — fila e conclusão
 
 SI-03.10 — worker (depende de SI-03.8 + SI-03.9)
 └── SI-03.11 — video-worker no Compose
 
 SI-03.12 — rotas públicas (depende de SI-03.8 + SI-03.3)
 
-SI-03.13 — ponta a ponta e 10 GiB (depende de SI-03.11 + SI-03.12)
-└── SI-03.14 — documentação e OpenAPI
+SI-03.13 — ponta a ponta (depende de SI-03.11 + SI-03.12)
+└── SI-03.14 — upload real de 10 GiB
+    └── SI-03.15 — documentação e OpenAPI
 ```
 
 ---
@@ -716,8 +743,9 @@ SI-03.13 — ponta a ponta e 10 GiB (depende de SI-03.11 + SI-03.12)
 - [ ] SI-03.10 — Implementar o worker de processamento
 - [ ] SI-03.11 — Infra: serviço video-worker no Compose
 - [ ] SI-03.12 — Endpoints públicos de leitura, streaming, download e thumbnail
-- [ ] SI-03.13 — Verificar o fluxo ponta a ponta e o upload de 10 GiB
-- [ ] SI-03.14 — Atualizar documentação e contrato OpenAPI
+- [ ] SI-03.13 — Verificar o fluxo ponta a ponta
+- [ ] SI-03.14 — Provar o upload real de 10 GiB
+- [ ] SI-03.15 — Atualizar documentação e contrato OpenAPI
 
 **Entregáveis da fase:**
 

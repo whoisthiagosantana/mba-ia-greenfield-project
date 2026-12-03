@@ -22,7 +22,7 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner sends every part and POSTs complete
@@ -34,7 +34,7 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner POSTs complete with one part missing
@@ -44,7 +44,7 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner declares a size, uploads a last part of a different size and POSTs complete
@@ -54,7 +54,7 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner POSTs complete twice
@@ -64,7 +64,7 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Set the video to `ready`, POST complete; set it to `failed`, POST complete
@@ -74,10 +74,23 @@ Closes the multipart upload after checking the parts, moves the video to `proces
 
 **Covers AC:** #6
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. With the producer failing once (spy on the real provider), POST complete
-    - expect: 5xx and the video is `draft` again
+    - expect: 5xx and the video stays `processing`
   2. POST complete again
     - expect: 202 and one job in the queue
+
+_Why a spy here:_ every other dependency is real; stopping the shared Redis service in the middle of a suite would
+break the other suites, so only the single enqueue call is forced to fail.
+
+#### 1.7. refuses-parts-rejected-by-storage
+
+**Covers AC:** #7
+**Source:** auto
+**Last sync:** 2026-12-03T11:57:37Z
+
+**Steps:**
+  1. Owner declares more than 64 MiB, sends a first part smaller than 5 MiB and a last part completing the exact sum, then POSTs complete
+    - expect: 409 `UPLOAD_INVALID_PARTS`; video stays `draft`; no job

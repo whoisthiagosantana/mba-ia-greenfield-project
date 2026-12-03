@@ -128,9 +128,9 @@ _Not reopened here:_ object storage is already decided (S3-compatible; MinIO loc
 
 **Options:**
 
-### Option A: `pgsty/minio` community fork, pinned release tag
-- Maintained rebuild of MinIO (AGPL), same server and S3 API; tag `RELEASE.2026-08-04T00-00-00Z` listed on Docker Hub on 2026-12-03.
-- **Pros:** keeps "MinIO locally"; drop-in server command; pinned and pullable.
+### Option A: PGSTY community fork of MinIO, pinned release tag
+- Fork of MinIO (AGPL) published by PGSTY, same server command and S3 API. The repository `pgsty/minio` was renamed to `pgsty/silo` on 2026-08-06; the current tag is `pgsty/silo:RELEASE.2026-11-12T00-00-00Z`.
+- **Pros:** keeps "MinIO locally"; drop-in server command and `MINIO_ROOT_*` variables; pinned and pullable.
 - **Cons:** third-party publisher; local development only.
 
 ### Option B: `cgr.dev/chainguard/minio`
@@ -145,9 +145,12 @@ _Not reopened here:_ object storage is already decided (S3-compatible; MinIO loc
 
 **Recommendation:** Option A — the only checked option with a pinned, published version tag. Production uses S3, so the publisher risk is confined to development. Depends on TD-03.
 
-**Decision:** A (`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`)
+**Decision:** A (`pgsty/silo:RELEASE.2026-11-12T00-00-00Z`)
 
-**Note:** Chosen as recommended. The image was listed by the Docker Hub tags API but has not been pulled or run yet; the first implementation step must prove it starts, and fall back to Option C if it does not.
+**Revisions:**
+- 2026-12-03 — Image changed from `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` to `pgsty/silo:RELEASE.2026-11-12T00-00-00Z`. Rationale: repository renamed on 2026-08-06 and the old tag is frozen (independent plan review). Verified with `docker pull` and `docker run`: the server starts with `server /data --console-address ":9001"` and `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`; the image ships `sh`, `bash`, `curl`, `mc` and `mcli`; `mcli ready local` reports ready and is the healthcheck.
+
+**Note:** Chosen as recommended. The pinned image was pulled and started before implementation; Option C was not needed.
 
 ---
 
@@ -323,7 +326,7 @@ _Not reopened here:_ object storage is already decided (S3-compatible; MinIO loc
 | TD-01 | Backend | Background Processing Queue | BullMQ on Redis | A |
 | TD-02 | Cross-layer | Upload Strategy up to 10GB | S3 presigned multipart | A |
 | TD-03 | Backend | Storage Layout, Client and Endpoints | AWS SDK v3, one private bucket, public signing endpoint | A |
-| TD-04 | Repo-wide | Local MinIO Distribution | `pgsty/minio` pinned tag | A |
+| TD-04 | Repo-wide | Local MinIO Distribution | PGSTY fork (`pgsty/silo`) pinned tag | A |
 | TD-05 | Repo-wide | Video Worker Runtime | Second entrypoint + `video-worker` service | A |
 | TD-06 | Backend | FFmpeg/ffprobe Invocation and Input | `child_process` + presigned URL | A |
 | TD-07 | Cross-layer | Unique Video URL Identifier | 11-char base64url + unique constraint | A |
@@ -336,5 +339,5 @@ _Decisions were taken by the coding agent from the evidence in each TD: the sess
 
 - npm registry (checked 2026-12-03): `@nestjs/bullmq` 11.0.4 / 12.0.2, `bullmq` 6.7.12, `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` 3.1184.0, `pg-boss` 12.40.1.
 - context7: `/nestjs/bull`, `/taskforcesh/bullmq`, `/aws/aws-sdk-js-v3`.
-- MinIO distribution (third-party reports): <https://github.com/lobehub/lobehub/issues/9845>, <https://www.stablebuild.com/blog/minio-images-disappeared-from-docker-hub>; tag list: <https://hub.docker.com/r/pgsty/minio/tags>.
+- MinIO distribution (third-party reports): <https://github.com/lobehub/lobehub/issues/9845>, <https://www.stablebuild.com/blog/minio-images-disappeared-from-docker-hub>; tag list: <https://hub.docker.com/r/pgsty/silo/tags>; rename: <https://github.com/pgsty/minio>.
 - `fluent-ffmpeg` deprecation notice: <https://npmjs.com/package/fluent-ffmpeg>.

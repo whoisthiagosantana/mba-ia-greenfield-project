@@ -22,7 +22,7 @@ Starts a video upload: pre-registers the video as a draft in the user's channel,
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. POST /videos/uploads with the token and `{ fileName: "clip.mp4", contentType: "video/mp4", sizeBytes: 70000000 }`
@@ -34,7 +34,7 @@ Starts a video upload: pre-registers the video as a draft in the user's channel,
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. POST /videos/uploads with `sizeBytes: 10737418240`
@@ -44,7 +44,7 @@ Starts a video upload: pre-registers the video as a draft in the user's channel,
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. POST /videos/uploads with `sizeBytes: 10737418241`, then with `sizeBytes: 0`, then with `contentType: "image/png"`
@@ -55,7 +55,7 @@ Starts a video upload: pre-registers the video as a draft in the user's channel,
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. POST /videos/uploads with a valid body and no token
@@ -65,7 +65,7 @@ Starts a video upload: pre-registers the video as a draft in the user's channel,
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. POST /videos/uploads eleven times within one minute

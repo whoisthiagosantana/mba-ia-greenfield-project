@@ -22,7 +22,7 @@ Anonymous access to a processed video through its unique identifier: metadata, s
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. GET /videos/{publicId} without token
@@ -33,7 +33,7 @@ Anonymous access to a processed video through its unique identifier: metadata, s
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. GET /videos/{publicId}/stream without following redirects
@@ -45,7 +45,7 @@ Anonymous access to a processed video through its unique identifier: metadata, s
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. GET /videos/{publicId}/download and follow the location
@@ -56,7 +56,7 @@ Anonymous access to a processed video through its unique identifier: metadata, s
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. GET /videos/{publicId}/thumbnail and follow the location
@@ -66,8 +66,18 @@ Anonymous access to a processed video through its unique identifier: metadata, s
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Call the four routes for an unknown identifier and for videos in `draft`, `processing` and `failed`
     - expect: 404 `VIDEO_NOT_FOUND` in every case
+
+#### 1.6. keeps-non-ascii-file-names
+
+**Covers AC:** #3
+**Source:** auto
+**Last sync:** 2026-12-03T11:57:37Z
+
+**Steps:**
+  1. Seed a `ready` video whose original file name has accents and double quotes, GET its download route and follow the location
+    - expect: 200; `Content-Disposition` starts with `attachment`, carries `filename*=UTF-8''` with the encoded name and no raw quote inside `filename="..."`

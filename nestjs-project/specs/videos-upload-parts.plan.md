@@ -22,7 +22,7 @@ Lets the owner obtain presigned URLs to send parts straight to storage, resume a
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner POSTs `{ partNumbers: [1, 2] }` to the parts route
@@ -34,7 +34,7 @@ Lets the owner obtain presigned URLs to send parts straight to storage, resume a
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner asks for part 3 of a two-part upload
@@ -46,7 +46,7 @@ Lets the owner obtain presigned URLs to send parts straight to storage, resume a
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. The other user calls both routes for the owner's video
@@ -56,7 +56,7 @@ Lets the owner obtain presigned URLs to send parts straight to storage, resume a
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Set the video status to `processing`, then owner asks for part URLs
@@ -66,8 +66,20 @@ Lets the owner obtain presigned URLs to send parts straight to storage, resume a
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-03T00:00:00Z
+**Last sync:** 2026-12-03T11:57:37Z
 
 **Steps:**
   1. Owner uploads part 1 only and GETs the upload status
     - expect: 200, `status: "draft"`, `partCount: 2`, `uploadedParts` has exactly part 1 with its size
+
+#### 1.6. tolerates-a-finalized-multipart
+
+**Covers AC:** #6
+**Source:** auto
+**Last sync:** 2026-12-03T11:57:37Z
+
+**Steps:**
+  1. Owner uploads every part, the multipart is completed directly in storage and the video stays `draft`; GET the upload status
+    - expect: 200 with every part listed in `uploadedParts`
+  2. Owner asks for part URLs
+    - expect: 409 `INVALID_UPLOAD_STATE`

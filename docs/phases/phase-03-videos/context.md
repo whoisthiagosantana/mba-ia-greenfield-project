@@ -1,15 +1,13 @@
 ---
 kind: phase
 name: phase-03-videos
-# ISO-8601 mtimes could not be captured: `stat` (Bash) was not permitted in the authoring session.
-# Regenerate with /plan-context phase-03-videos from a session with shell access if a staleness gate needs them.
 sources_mtime:
-  docs/project-plan.md: "unavailable"
-  docs/decisions/technical-decisions-phase-03-videos.md: "unavailable"
-  docs/decisions/technical-decisions-openapi-docs-nestjs.md: "unavailable"
-  docs/phases/phase-01-configuracao-base/context.md: "unavailable"
-  docs/phases/phase-02-auth/context.md: "unavailable"
-  .claude/skills/testing-guide-nestjs-project/SKILL.md: "unavailable"
+  docs/project-plan.md: "2026-12-03T08:33:07-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-03T08:55:21-03:00"
+  docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-03T08:33:07-03:00"
+  docs/phases/phase-01-configuracao-base/context.md: "2026-12-03T08:33:07-03:00"
+  docs/phases/phase-02-auth/context.md: "2026-12-03T08:33:07-03:00"
+  .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-03T08:33:07-03:00"
 ---
 
 # phase-03-videos — Context
@@ -52,7 +50,8 @@ sources_mtime:
 | phase-03-videos/TD-01 | phase | Backend | Background Processing Queue | decided | A (BullMQ on Redis) | @nestjs/bullmq@^11.0.4, bullmq@^5 |
 | phase-03-videos/TD-02 | phase | Cross-layer | Upload Strategy for Files up to 10GB | decided | A (S3 presigned multipart) | — |
 | phase-03-videos/TD-03 | phase | Backend | Storage Layout, Client Library and Endpoints | decided | A (AWS SDK v3, one private bucket, public signing endpoint) | @aws-sdk/client-s3@^3, @aws-sdk/s3-request-presigner@^3 |
-| phase-03-videos/TD-04 | phase | Repo-wide | Local MinIO Distribution | decided | A (pgsty/minio pinned) | — |
+| phase-03-videos/TD-04 | phase | Repo-wide | Local MinIO Distribution | decided | A (pgsty/silo pinned) | — |
+| └─ Last revision: 2026-12-03 — image renamed to `pgsty/silo`, tag updated | | | | | | |
 | phase-03-videos/TD-05 | phase | Repo-wide | Video Worker Runtime | decided | A (second entrypoint, `video-worker` service) | — |
 | phase-03-videos/TD-06 | phase | Backend | FFmpeg/ffprobe Invocation and Input Access | decided | A (child_process + presigned URL) | — |
 | phase-03-videos/TD-07 | phase | Cross-layer | Unique Video URL Identifier | decided | A (11-char base64url) | — |
@@ -99,9 +98,12 @@ _Source files:_
 
 ### phase-03-videos/TD-04
 
-**Recommendation:** `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` — the only checked option with a pinned, published version tag; production uses S3. Not yet pulled: the first step must prove it starts and fall back to building from source otherwise.
+**Recommendation:** `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` — PGSTY fork with a pinned, published version tag; production uses S3. Pulled and started before implementation; healthcheck `mcli ready local`.
 
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-03 — Image changed from `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` to `pgsty/silo:RELEASE.2026-11-12T00-00-00Z`. Rationale: repository renamed and old tag frozen.
 
 ### phase-03-videos/TD-05
 
@@ -177,6 +179,9 @@ _Source files:_
 
 **Libraries:** `@nestjs/throttler@^6.x`
 
+**Revisions:**
+- 2026-12-03 — Videos controller: owner routes use `@SkipThrottle()`; anonymous read routes keep the guard with 300 requests / 60 s.
+
 ### openapi-docs-nestjs/TD-01
 
 **Recommendation:** `@nestjs/swagger` + CLI plugin with `classValidatorShim`, reusing the existing `class-validator` decorators.
@@ -224,7 +229,7 @@ _Source files:_
 _Recorded by `plan-resolve` (non-interactive session; decided by the coding agent from the cited evidence)._
 
 - **Storage and queue in tests (IC-1):** this phase tests against the real MinIO and Redis services of the Compose stack; the guide's local-filesystem section is updated by the plan. Evidence: challenge statement ("Não mocke o que dá para testar de verdade"; "Infra real, testada").
-- **Throttling (IC-2):** the videos controller uses `@SkipThrottle()`; recorded as a revision of phase-02-auth/TD-08. Evidence: that TD is about auth endpoints; the code applies the guard globally.
+- **Throttling (IC-2):** the authenticated owner routes of the videos controller use `@SkipThrottle()`; the anonymous read routes keep the throttler with 300 requests / 60 s; recorded as revisions of phase-02-auth/TD-08. Evidence: that TD is about auth endpoints; the code applies the guard globally; independent plan review.
 - **Access rule (AMB-1):** metadata, stream, download and thumbnail routes are public and answer only for `ready` videos; any other status answers `404 VIDEO_NOT_FOUND`. Upload routes require the JWT of the owner; the owner follows status and failure through the upload status route. Evidence: `docs/project-plan.md` ("Usuários anônimos podem assistir livremente"); visibility/publication are Fase 04.
 - **Metadata and input (AMB-2):** persisted: duration, width, height, video codec, audio codec, container format, bit rate, real size. Input: declared `contentType` must start with `video/`, `sizeBytes` between 1 and 10 GiB; a file in which `ffprobe` finds no video stream becomes `failed`. Evidence: capability wording ("duração e metadados"), TD-06, TD-09.
 - **Channel of the user (DG-1):** `ChannelsService` gains a lookup by `user_id`; the videos module consumes it and never queries channels itself. Evidence: `CLAUDE.md` § Single Responsibility; channel relation 1:1.
@@ -232,6 +237,11 @@ _Recorded by `plan-resolve` (non-interactive session; decided by the coding agen
 
 - **Public signing endpoint (ICC-1):** services always reach storage through `S3_ENDPOINT=http://minio:9000`. `S3_PUBLIC_ENDPOINT` is not a service-to-service address: it is the host written into URLs handed to the API client. `.env.example` sets `http://localhost:9000` for a developer on the host (same idea as `APP_URL`); when unset it falls back to `S3_ENDPOINT`; test setup forces it to `S3_ENDPOINT` because tests run inside the Compose network. Evidence: `CLAUDE.md` § Docker Networking; TD-03.
 - **Worker start-up (AMB-3):** `docker compose up -d` must bring the worker up, while the current dev flow installs dependencies afterwards by hand. The `video-worker` command waits until `node_modules/.package-lock.json` exists and then runs the worker with `ts-node` (no writes to `dist/`, which the API watch mode owns), with `restart: unless-stopped`. Migrations keep being run manually, as in Fase 02. Evidence: `nestjs-project/CLAUDE.md` § Development Environment; `compose.yaml`; TD-05.
+
+- **Media step dependencies (DG-3):** extracting metadata and thumbnail depends on FFmpeg in the image, on the test environment setup (`jest-env`) and on the storage service that signs the internal URL. Evidence: TD-06 (input is a presigned internal URL).
+- **Failure after the multipart is finalized (AMB-4):** once the parts are validated and the multipart is completed, the video moves to `processing`; if the enqueue fails, the error propagates and the video **stays** `processing` (calling complete again re-adds the job, as in TD-09) — there is no `processing → draft` transition. If a failure leaves a `draft` whose multipart is already finalized: the status route reports every part as uploaded (sizes derived from the stored object), the part-URL route answers `409 INVALID_UPLOAD_STATE`, and complete continues from the stored object. If neither multipart nor object exists, status reports no parts, part URLs answer `409 INVALID_UPLOAD_STATE` and complete answers `409 UPLOAD_INCOMPLETE`. Evidence: TD-09 (idempotent complete); S3 answers `NoSuchUpload` for a finalized multipart.
+- **Rejected multipart completion (AMB-5):** `EntityTooSmall`, `InvalidPart` and `InvalidPartOrder` from `CompleteMultipartUpload` map to `409 UPLOAD_INVALID_PARTS`; the video stays `draft` and parts can be re-sent. Evidence: S3 multipart limits (every part but the last has at least 5 MiB), phase-02-auth/TD-07.
+- **Disk floor for the 10 GiB proof (AMB-6):** the filesystem that holds the storage data must have at least 25 GiB free and more than 15% free before the run; the system disk `/` must stay at 12% free or more during it; the test object is deleted afterwards. Evidence: implementation briefing and machine policy.
 
 ## Non-UI / Deferred Capabilities
 
