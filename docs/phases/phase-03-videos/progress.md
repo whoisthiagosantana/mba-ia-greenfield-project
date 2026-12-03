@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/15 completed
+**SIs:** 4/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -35,7 +35,12 @@
   - `StorageService` traduz erros do storage em `MultipartUploadNotFoundError` e `InvalidUploadPartsError`; `listParts` devolve `null` quando o multipart não existe mais (base para AMB-4 e AMB-5).
 
 ### SI-03.4 — Criar a entidade Video e a migration
-- **Status:** pending
+- **Status:** completed
+- **Tests:** npm test 167/167 (29 suítes), test:e2e 52/52, tsc 0
+- **Observations:**
+  - VideosModule já registrado no AppModule neste SI: com autoLoadEntities, a relação Channel → Video exige a entidade carregada
+  - migrations.integration-spec passou a derrubar as tabelas em um único DROP: os DROPs concorrentes entraram em deadlock com a nova FK
+  - migration:run, migration:revert (remove tabela e tipo enum) e migration:run executados no banco de desenvolvimento
 
 ### SI-03.5 — Implementar o pré-cadastro do vídeo em rascunho
 - **Status:** pending
