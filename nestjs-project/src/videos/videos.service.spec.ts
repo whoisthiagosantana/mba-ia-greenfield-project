@@ -51,6 +51,9 @@ describe('VideosService', () => {
     completeMultipartUpload: jest.fn(),
     deleteObject: jest.fn(),
     uploadUrlTtlSeconds: 3600,
+    streamUrlTtlSeconds: 14400,
+    downloadUrlTtlSeconds: 600,
+    getReadUrl: jest.fn(),
   };
 
   const producer = { enqueue: jest.fn() };
@@ -395,5 +398,84 @@ describe('VideosService', () => {
         expect(producer.enqueue).not.toHaveBeenCalled();
       },
     );
+  });
+
+  describe('public reading', () => {
+    const ready = {
+      public_id: 'abc',
+      status: VideoStatus.READY,
+      storage_key: 'videos/id/original',
+      thumbnail_key: 'videos/id/thumbnail.jpg',
+      original_filename: 'clip.mp4',
+    };
+
+    beforeEach(() => {
+      videos.findOneBy.mockResolvedValue({ ...ready });
+      storage.getReadUrl.mockResolvedValue('http://signed');
+    });
+
+    const dispositionFor = async (fileName: string) => {
+      videos.findOneBy.mockResolvedValue({
+        ...ready,
+        original_filename: fileName,
+      });
+      await service.getDownloadUrl('abc');
+      const [, options] = storage.getReadUrl.mock.calls.at(-1) as [
+        string,
+        { contentDisposition: string },
+      ];
+      return options.contentDisposition;
+    };
+
+    it('should look up ready videos only', async () => {
+      videos.findOneBy.mockResolvedValue(null);
+
+      await expect(service.getStreamUrl('abc')).rejects.toBeInstanceOf(
+        VideoNotFoundException,
+      );
+      expect(videos.findOneBy).toHaveBeenCalledWith({
+        public_id: 'abc',
+        status: VideoStatus.READY,
+      });
+      expect(storage.getReadUrl).not.toHaveBeenCalled();
+    });
+
+    it('should sign public URLs for the video and its thumbnail', async () => {
+      await service.getStreamUrl('abc');
+      await service.getThumbnailUrl('abc');
+
+      expect(storage.getReadUrl.mock.calls).toEqual([
+        [
+          ready.storage_key,
+          expect.objectContaining({
+            audience: 'public',
+            expiresInSeconds: 14400,
+          }),
+        ],
+        [ready.thumbnail_key, expect.objectContaining({ audience: 'public' })],
+      ]);
+    });
+
+    it('should download under the original name', async () => {
+      expect(await dispositionFor('clip.mp4')).toBe(
+        `attachment; filename="clip.mp4"; filename*=UTF-8''clip.mp4`,
+      );
+    });
+
+    it('should encode accents and neutralize quotes', async () => {
+      expect(await dispositionFor('Férias "no" Rio (1).mp4')).toBe(
+        `attachment; filename="F_rias _no_ Rio (1).mp4"; filename*=UTF-8''F%C3%A9rias%20%22no%22%20Rio%20%281%29.mp4`,
+      );
+    });
+
+    it('should not let a name inject headers or paths', async () => {
+      const disposition = await dispositionFor('a\r\nX-Evil: 1/..\\b.mp4');
+
+      expect(disposition).not.toMatch(/[\r\n\\/]/);
+    });
+
+    it('should survive a name that is not well-formed text', async () => {
+      expect(await dispositionFor('\ud800.mp4')).toContain('filename="_.mp4"');
+    });
   });
 });

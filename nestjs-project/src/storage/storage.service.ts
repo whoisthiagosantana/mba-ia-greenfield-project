@@ -62,6 +62,14 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
     return this.config.uploadUrlTtlSeconds;
   }
 
+  get streamUrlTtlSeconds(): number {
+    return this.config.streamUrlTtlSeconds;
+  }
+
+  get downloadUrlTtlSeconds(): number {
+    return this.config.downloadUrlTtlSeconds;
+  }
+
   async onModuleInit(): Promise<void> {
     await this.ensureBucket();
   }

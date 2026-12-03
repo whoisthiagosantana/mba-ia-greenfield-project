@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/15 completed
+**SIs:** 12/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -93,7 +93,10 @@
   - Nome da imagem usa ${COMPOSE_PROJECT_NAME}-nestjs-dev; pull_policy: never no video-worker evita tentativa de download; build 100% em cache
 
 ### SI-03.12 — Endpoints públicos de leitura, streaming, download e thumbnail
-- **Status:** pending
+- **Status:** completed
+- **Tests:** npm test 261/261 (45 suítes), test:e2e 77/77 (videos-playback: 7 cenários), tsc 0
+- **Observations:**
+  - Montagem do Content-Disposition isolada em src/videos/content-disposition.ts; StorageService expõe os TTLs de stream e download; thumbnail usa o TTL de stream
 
 ### SI-03.13 — Verificar o fluxo ponta a ponta
 - **Status:** pending

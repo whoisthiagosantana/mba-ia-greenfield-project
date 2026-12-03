@@ -18,3 +18,8 @@ export const PROCESSING_ERRORS = {
 
 export type ProcessingError =
   (typeof PROCESSING_ERRORS)[keyof typeof PROCESSING_ERRORS];
+
+/** Anonymous routes: generous enough for players, which ask again on each seek. */
+export const PUBLIC_VIDEO_THROTTLE = {
+  default: { limit: 300, ttl: 60000 },
+} as const;

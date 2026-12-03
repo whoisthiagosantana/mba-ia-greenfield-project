@@ -13,6 +13,7 @@ import {
 } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
 import type { UploadedPart } from '../storage/storage.types';
+import { attachmentDisposition } from './content-disposition';
 import { Video, VideoStatus } from './entities/video.entity';
 import { VideoProcessingProducer } from './processing/video-processing.producer';
 import { generatePublicId } from './public-id';
@@ -232,6 +233,56 @@ export class VideosService {
   ): Promise<boolean> {
     const result = await this.videos.update({ id, status: from }, changes);
     return result.affected === 1;
+  }
+
+  /** Anonymous view: a video exists only once it is ready. */
+  async getPublicVideo(publicId: string): Promise<Video> {
+    const video = await this.videos.findOneBy({
+      public_id: publicId,
+      status: VideoStatus.READY,
+    });
+    if (!video) throw new VideoNotFoundException();
+    return video;
+  }
+
+  /** Storage address that plays the video, answering `Range` requests. */
+  async getStreamUrl(publicId: string): Promise<string> {
+    const video = await this.getPublicVideo(publicId);
+    return this.signForClient(
+      video.storage_key,
+      this.storage.streamUrlTtlSeconds,
+    );
+  }
+
+  /** Storage address that saves the video under its original name. */
+  async getDownloadUrl(publicId: string): Promise<string> {
+    const video = await this.getPublicVideo(publicId);
+    return this.signForClient(
+      video.storage_key,
+      this.storage.downloadUrlTtlSeconds,
+      attachmentDisposition(video.original_filename),
+    );
+  }
+
+  async getThumbnailUrl(publicId: string): Promise<string> {
+    const video = await this.getPublicVideo(publicId);
+    // The worker records the thumbnail together with the ready status.
+    return this.signForClient(
+      video.thumbnail_key!,
+      this.storage.streamUrlTtlSeconds,
+    );
+  }
+
+  private signForClient(
+    key: string,
+    expiresInSeconds: number,
+    contentDisposition?: string,
+  ): Promise<string> {
+    return this.storage.getReadUrl(key, {
+      audience: 'public',
+      expiresInSeconds,
+      contentDisposition,
+    });
   }
 
   /** Someone else's video is reported exactly like a missing one. */

@@ -2,10 +2,13 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   Post,
+  Redirect,
+  type HttpRedirectResponse,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -14,18 +17,21 @@ import {
   ApiTags,
   getSchemaPath,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { CreateUploadResponseDto } from './dto/create-upload-response.dto';
 import { CreateUploadDto } from './dto/create-upload.dto';
 import { PartUrlsResponseDto } from './dto/part-urls-response.dto';
+import { PublicVideoResponseDto } from './dto/public-video-response.dto';
 import { RequestPartUrlsDto } from './dto/request-part-urls.dto';
 import { UploadStatusResponseDto } from './dto/upload-status-response.dto';
 import { countParts } from './upload-layout';
 import {
+  PUBLIC_VIDEO_THROTTLE,
   UPLOAD_PART_SIZE_BYTES,
   type ProcessingError,
 } from './videos.constants';
@@ -201,5 +207,133 @@ export class VideosController {
   ): Promise<CompleteUploadResponseDto> {
     const video = await this.videosService.completeUpload(user.sub, publicId);
     return { publicId: video.public_id, status: video.status };
+  }
+
+  @Public()
+  @Throttle(PUBLIC_VIDEO_THROTTLE)
+  @Get(':publicId')
+  @ApiOperation({
+    summary: 'Get a video',
+    description: 'Public metadata of a video that finished processing.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Video metadata',
+    type: PublicVideoResponseDto,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async getVideo(
+    @Param('publicId') publicId: string,
+  ): Promise<PublicVideoResponseDto> {
+    const video = await this.videosService.getPublicVideo(publicId);
+    // The worker fills every one of these before a video becomes ready.
+    return {
+      publicId: video.public_id,
+      title: video.title,
+      url: this.videosService.buildVideoUrl(video.public_id),
+      status: video.status,
+      durationSeconds: video.duration_seconds!,
+      width: video.width!,
+      height: video.height!,
+      videoCodec: video.video_codec!,
+      audioCodec: video.audio_codec,
+      containerFormat: video.container_format!,
+      bitRate: video.bit_rate,
+      sizeBytes: video.size_bytes,
+      createdAt: video.created_at.toISOString(),
+    };
+  }
+
+  @Public()
+  @Throttle(PUBLIC_VIDEO_THROTTLE)
+  @Get(':publicId/stream')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Stream a video',
+    description:
+      'Redirects to a short-lived storage URL that serves the video with Range support.',
+  })
+  @ApiResponse({ status: 302, description: 'Redirect to object storage' })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async stream(
+    @Param('publicId') publicId: string,
+  ): Promise<HttpRedirectResponse> {
+    const url = await this.videosService.getStreamUrl(publicId);
+    return { url, statusCode: HttpStatus.FOUND };
+  }
+
+  @Public()
+  @Throttle(PUBLIC_VIDEO_THROTTLE)
+  @Get(':publicId/download')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Download a video',
+    description:
+      'Redirects to a short-lived storage URL that saves the file under its original name.',
+  })
+  @ApiResponse({ status: 302, description: 'Redirect to object storage' })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async download(
+    @Param('publicId') publicId: string,
+  ): Promise<HttpRedirectResponse> {
+    const url = await this.videosService.getDownloadUrl(publicId);
+    return { url, statusCode: HttpStatus.FOUND };
+  }
+
+  @Public()
+  @Throttle(PUBLIC_VIDEO_THROTTLE)
+  @Get(':publicId/thumbnail')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Get the thumbnail of a video',
+    description:
+      'Redirects to a short-lived storage URL of the JPEG thumbnail.',
+  })
+  @ApiResponse({ status: 302, description: 'Redirect to object storage' })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async thumbnail(
+    @Param('publicId') publicId: string,
+  ): Promise<HttpRedirectResponse> {
+    const url = await this.videosService.getThumbnailUrl(publicId);
+    return { url, statusCode: HttpStatus.FOUND };
   }
 }
