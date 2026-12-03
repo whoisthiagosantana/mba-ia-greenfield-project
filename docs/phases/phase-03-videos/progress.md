@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/15 completed
+**SIs:** 10/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -77,7 +77,12 @@
   - Capa de álbum (attached_pic) não conta como stream de vídeo
 
 ### SI-03.10 — Implementar o worker de processamento
-- **Status:** pending
+- **Status:** completed
+- **Tests:** npm test 253/253 (44 suítes), test:e2e 70/70, tsc 0, eslint 0 erros
+- **Observations:**
+  - Falha definitiva detectada por job.finishedOn, que cobre tentativas esgotadas e stall acima do limite (no BullMQ 5.81.6 o stall fatal vira falha adiada e emite o evento failed)
+  - Conexões separadas: producer-queue-root (API) e consumer-queue-root (worker); typeorm-root compartilhado por AppModule e WorkerModule
+  - Consumidor isolado em VideoProcessingModule, importado só pelo WorkerModule
 
 ### SI-03.11 — Infra: serviço video-worker no Compose
 - **Status:** pending
