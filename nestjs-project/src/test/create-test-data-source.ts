@@ -1,3 +1,4 @@
+import type { Type } from '@nestjs/common';
 import { DataSource, EntitySchema, MigrationInterface } from 'typeorm';
 
 interface TestDataSourceOptions {
@@ -6,7 +7,7 @@ interface TestDataSourceOptions {
 }
 
 export function createTestDataSource(
-  entities: (Function | string | EntitySchema<any>)[],
+  entities: (Type<unknown> | string | EntitySchema<any>)[],
   options: TestDataSourceOptions = {},
 ): DataSource {
   const { synchronize = true, migrations } = options;
