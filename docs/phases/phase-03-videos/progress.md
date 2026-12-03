@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/15 completed
+**SIs:** 9/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -69,7 +69,12 @@
   - Conexão de producer isolada em src/queue/producer-queue-root.ts; o worker usará a própria
 
 ### SI-03.9 — Extrair metadados e thumbnail com FFmpeg
-- **Status:** pending
+- **Status:** completed
+- **Tests:** jest src/videos/processing 23/23 (ffmpeg 5.1.9 real e MinIO), tsc 0
+- **Observations:**
+  - Entradas HTTP usam -protocol_whitelist, para que um arquivo enviado como playlist não faça o FFmpeg ler arquivos locais
+  - Assinaturas das URLs pré-assinadas são removidas das mensagens de erro do process-runner
+  - Capa de álbum (attached_pic) não conta como stream de vídeo
 
 ### SI-03.10 — Implementar o worker de processamento
 - **Status:** pending
