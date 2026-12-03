@@ -32,8 +32,30 @@ describe('envValidationSchema — SWAGGER_ENABLED', () => {
   });
 
   it('should apply default false when SWAGGER_ENABLED is not set', () => {
-    const { value, error } = validate({});
-    expect(error).toBeUndefined();
+    const result = validate({});
+    expect(result.error).toBeUndefined();
+    const value = result.value as { SWAGGER_ENABLED: string };
     expect(value.SWAGGER_ENABLED).toBe('false');
+  });
+});
+
+describe('envValidationSchema — storage and queue', () => {
+  it('should accept an environment without any storage or queue variable', () => {
+    const result = validate({});
+    expect(result.error).toBeUndefined();
+    const value = result.value as Record<string, unknown>;
+    expect(value).toMatchObject({
+      S3_ENDPOINT: 'http://minio:9000',
+      S3_BUCKET: 'streamtube',
+      REDIS_HOST: 'redis',
+      REDIS_PORT: 6379,
+      QUEUE_PREFIX: 'streamtube',
+    });
+    expect(value.S3_PUBLIC_ENDPOINT).toBeUndefined();
+  });
+
+  it('should reject a storage endpoint that is not a URI', () => {
+    const { error } = validate({ S3_ENDPOINT: 'not a uri' });
+    expect(error!.message).toContain('S3_ENDPOINT');
   });
 });

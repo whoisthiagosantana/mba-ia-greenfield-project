@@ -238,6 +238,14 @@ _Subprojects in scope:_
 
 **Decision:** A (@nestjs/throttler)
 
+**Revisions:**
+- 2026-12-03 — The videos controller opts out of the throttler with `@SkipThrottle()`. Rationale: the guard is
+  registered as `APP_GUARD` and therefore applies to every route, while this TD scopes rate limiting to the
+  auth endpoints; upload part signing and playback would otherwise receive 429 (see phase-03-videos).
+- 2026-12-03 — Narrowed: only the authenticated owner routes of the videos controller use `@SkipThrottle()`; the
+  anonymous read routes keep the guard with a higher limit (`@Throttle`, 300 requests / 60 s). Rationale: skipping
+  the whole controller would leave anonymous routes without any limit (independent plan review).
+
 ---
 
 ## TD-09: Refresh Token Format
