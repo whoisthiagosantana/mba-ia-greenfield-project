@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/15 completed
+**SIs:** 13/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -99,7 +99,10 @@
   - Montagem do Content-Disposition isolada em src/videos/content-disposition.ts; StorageService expõe os TTLs de stream e download; thumbnail usa o TTL de stream
 
 ### SI-03.13 — Verificar o fluxo ponta a ponta
-- **Status:** pending
+- **Status:** completed
+- **Tests:** test:e2e 78/78 (videos-pipeline: upload real de 68 MiB em 2 partes até ready, stream 206, download idêntico, thumbnail), tsc 0
+- **Observations:**
+  - AppModule e WorkerModule sobem no mesmo processo de teste, com a fila streamtube-test
 
 ### SI-03.14 — Provar o upload real de 10 GiB
 - **Status:** pending
