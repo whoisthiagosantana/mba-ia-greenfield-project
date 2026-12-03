@@ -37,60 +37,27 @@ How each external system is handled in tests. These strategies were confirmed wi
 
 ---
 
-## Object Storage — Local Filesystem
+## Object Storage — Real (MinIO in Docker)
 
-**Strategy:** Local filesystem storage in development and tests. S3 in production.
+**Strategy:** the real S3-compatible service of the Compose stack (`minio`) in development and tests; S3 in production. Do not mock the storage in integration or E2E tests.
 
-**Approach:**
-- The storage layer should use an abstraction (e.g., `StorageService` interface) that allows switching between local filesystem and S3
-- In tests, use the local filesystem adapter — no mocking needed
-- Use a temporary directory for test uploads: `os.tmpdir()` or a dedicated `test-uploads/` directory
-- Clean up test files in `afterAll`
+**Test isolation:**
+- `src/test/jest-env.ts` forces a dedicated bucket (`S3_BUCKET=streamtube-test`) and `S3_PUBLIC_ENDPOINT = S3_ENDPOINT`, because tests run inside the Compose network
+- Use unique object keys per test and delete what the test created
 
-**Setup pattern:**
-```typescript
-// In test module setup
-{
-  provide: 'STORAGE_CONFIG',
-  useValue: {
-    driver: 'local',
-    basePath: path.join(os.tmpdir(), 'streamtube-test-uploads'),
-  },
-}
-```
-
-**Integration test:**
-```typescript
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-
-describe('StorageService (integration)', () => {
-  const testDir = path.join(os.tmpdir(), 'streamtube-test-uploads');
-
-  afterAll(() => {
-    fs.rmSync(testDir, { recursive: true, force: true });
-  });
-
-  it('should upload and retrieve a file', async () => {
-    const buffer = Buffer.from('test content');
-    const key = await storageService.upload(buffer, 'test.txt');
-
-    const retrieved = await storageService.get(key);
-    expect(retrieved.toString()).toBe('test content');
-  });
-});
-```
+**Key points:**
+- Exercise presigned URLs with real `fetch` calls (`PUT` for parts, `GET` with `Range` for reads)
+- Unit tests of services with branching logic may mock `StorageService` at its boundary
 
 ---
 
-## Message Queue — Real (Docker)
+## Message Queue — Real (Redis + BullMQ in Docker)
 
-**Strategy:** Real message broker in Docker. The specific technology is TBD per the architecture diagram (likely BullMQ with Redis or RabbitMQ).
+**Strategy:** BullMQ on the real `redis` service of the Compose stack.
 
-**When the queue technology is chosen, configure:**
-- A queue broker service in `compose.yaml` (e.g., Redis for BullMQ, RabbitMQ for AMQP)
-- Test isolation: use dedicated test queues or clean queues between tests
+**Test isolation:**
+- `src/test/jest-env.ts` forces `QUEUE_PREFIX=streamtube-test`, so tests never share jobs with the running `video-worker`
+- Empty the queue between tests (`queue.obliterate({ force: true })`)
 - For publisher tests: assert the job is enqueued with correct data
 - For consumer tests: submit a job and assert the processing outcome
 

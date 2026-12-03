@@ -26,9 +26,10 @@ sources_mtime:
 
 # Library references — phase-03-videos
 
-None of these packages is installed yet. Versions were checked on the npm registry on 2026-12-03; the first
-implementation step must install them, record the resolved versions here and re-check any API below that
-differs.
+Versions resolved at installation (SI-03.1, `npm ls`): `@nestjs/bullmq` 11.0.5, `bullmq` 5.81.6,
+`@aws-sdk/client-s3` 3.1184.0, `@aws-sdk/s3-request-presigner` 3.1184.0; `ffmpeg`/`ffprobe` 5.1.9 (Debian 12
+package). BullMQ API re-checked in context7 against v5.81: `enableOfflineQueue: false` on the producer connection
+makes `add` fail fast when Redis is down.
 
 ## Version discrepancies to watch
 

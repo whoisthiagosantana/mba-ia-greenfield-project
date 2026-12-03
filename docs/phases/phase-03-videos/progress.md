@@ -1,0 +1,64 @@
+# phase-03-videos — Progress
+
+**Status:** in_progress
+**SIs:** 1/15 completed
+
+## Linha de base (antes do SI-03.1)
+
+- `npm test -- --runInBand`: 143/144, 1 suíte falhando (`migrations.integration-spec.ts`, tipo enum residual em banco já migrado); o Jest não encerrava
+- `npm test` (como configurado, em paralelo): 132/144, 3 suítes falhando
+- `npm run test:e2e`: 52/52
+- `npx tsc --noEmit`: código 0
+- `npm run lint`: 150 erros e 40 avisos em arquivos das Fases 01 e 02
+- Correção em `bugfix/lint-and-test-baseline` (da `dev`, antes da fase): 144/144, e2e 52/52, `tsc` 0, lint 0 erros e 23 avisos
+
+### SI-03.1 — Infra: MinIO, Redis, FFmpeg e dependências
+- **Status:** completed
+- **Tests:** no tests (infra); `docker compose ps` com `db`, `minio` e `redis` saudáveis; `ffmpeg`/`ffprobe` 5.1.9 saem com código 0; `maxmemory-policy` = `noeviction`
+- **Observations:**
+  - Versões resolvidas: `@nestjs/bullmq` 11.0.5, `bullmq` 5.81.6, `@aws-sdk/client-s3` e `@aws-sdk/s3-request-presigner` 3.1184.0.
+  - `Dockerfile.dev` passou a instalar `ca-certificates` explicitamente, porque `--no-install-recommends` deixaria o `curl` sem ele.
+  - Foi criado também o volume nomeado `redis-data`.
+  - Suíte existente depois do SI: a primeira rodada, logo após recriar o contêiner, teve 4 falhas em `auth.service.integration-spec.ts`; não reproduziu (suíte isolada 25/25; suíte completa 144/144 duas vezes, uma delas com o cache do Jest limpo). A saída da falha não foi capturada.
+
+### SI-03.2 — Configurar storage, fila e ambiente de teste
+- **Status:** pending
+
+### SI-03.3 — Implementar o StorageService
+- **Status:** pending
+
+### SI-03.4 — Criar a entidade Video e a migration
+- **Status:** pending
+
+### SI-03.5 — Implementar o pré-cadastro do vídeo em rascunho
+- **Status:** pending
+
+### SI-03.6 — Endpoint POST /videos/uploads
+- **Status:** pending
+
+### SI-03.7 — Endpoints de URLs das partes e de status do upload
+- **Status:** pending
+
+### SI-03.8 — Fila de processamento e conclusão do upload
+- **Status:** pending
+
+### SI-03.9 — Extrair metadados e thumbnail com FFmpeg
+- **Status:** pending
+
+### SI-03.10 — Implementar o worker de processamento
+- **Status:** pending
+
+### SI-03.11 — Infra: serviço video-worker no Compose
+- **Status:** pending
+
+### SI-03.12 — Endpoints públicos de leitura, streaming, download e thumbnail
+- **Status:** pending
+
+### SI-03.13 — Verificar o fluxo ponta a ponta
+- **Status:** pending
+
+### SI-03.14 — Provar o upload real de 10 GiB
+- **Status:** pending
+
+### SI-03.15 — Atualizar documentação e contrato OpenAPI
+- **Status:** pending
