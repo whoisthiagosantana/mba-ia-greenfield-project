@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/15 completed
+**SIs:** 3/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -29,7 +29,10 @@
   - Corrigida no `.env.example` a linha `MAIL_FROM`, anterior à fase: o Docker Compose não conseguia ler um `.env` copiado do exemplo (`unexpected character "<"`).
 
 ### SI-03.3 — Implementar o StorageService
-- **Status:** pending
+- **Status:** completed
+- **Tests:** 9/9 passing (storage.service, storage-urls, storage.module — MinIO real); `tsc --noEmit` 0
+- **Observations:**
+  - `StorageService` traduz erros do storage em `MultipartUploadNotFoundError` e `InvalidUploadPartsError`; `listParts` devolve `null` quando o multipart não existe mais (base para AMB-4 e AMB-5).
 
 ### SI-03.4 — Criar a entidade Video e a migration
 - **Status:** pending
