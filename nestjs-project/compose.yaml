@@ -1,5 +1,7 @@
 services:
   nestjs-api:
+    # Named so that video-worker runs the very same image, built only here.
+    image: ${COMPOSE_PROJECT_NAME}-nestjs-dev
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -12,6 +14,27 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Consumes the processing queue with FFmpeg. Runs from the shared source tree,
+  # so it waits for the first `npm install` and never writes to dist/.
+  video-worker:
+    image: ${COMPOSE_PROJECT_NAME}-nestjs-dev
+    pull_policy: never
+    command:
+      - sh
+      - -c
+      - until [ -f node_modules/.package-lock.json ]; do sleep 2; done; exec npm run start:worker
+    init: true
+    restart: unless-stopped
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
       minio:
         condition: service_healthy
       redis:

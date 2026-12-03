@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/15 completed
+**SIs:** 11/15 completed
 
 ## Linha de base (antes do SI-03.1)
 
@@ -85,7 +85,12 @@
   - Consumidor isolado em VideoProcessingModule, importado só pelo WorkerModule
 
 ### SI-03.11 — Infra: serviço video-worker no Compose
-- **Status:** pending
+- **Status:** completed
+- **Tests:** sem testes (infra); verificação operacional abaixo
+- **Observations:**
+  - docker compose up -d sobe o video-worker sem loop de reinício; com node_modules/.package-lock.json ausente ele espera, e inicia sozinho quando o arquivo volta (simulação do clone limpo, sem reinstalar dependências)
+  - Upload de 140 MB (3 partes) pela API em execução chegou a ready sem comando manual no worker (script do SI-03.14 com --size 140000000)
+  - Nome da imagem usa ${COMPOSE_PROJECT_NAME}-nestjs-dev; pull_policy: never no video-worker evita tentativa de download; build 100% em cache
 
 ### SI-03.12 — Endpoints públicos de leitura, streaming, download e thumbnail
 - **Status:** pending
